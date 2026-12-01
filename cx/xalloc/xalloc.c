@@ -25,6 +25,9 @@ static void _xaInit(void* data)
 {
 #ifndef XALLOC_USE_SYSTEM_MALLOC
     mi_register_error(xaMimallocError, NULL);
+    // Skip mimalloc's atexit teardown. On macOS in particular this can race
+    // allocation in UI threads.
+    mi_option_set(mi_option_destroy_on_exit, 2);
 
 #ifndef CX_BUILDING_CXAUTOGEN
     _xaInitOutput();
