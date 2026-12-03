@@ -496,6 +496,8 @@ static void cxui_gtk_canvas_class_init(CxUiGtkCanvasClass* cls)
 {
     GTK_WIDGET_CLASS(cls)->measure  = canvasMeasure;
     GTK_WIDGET_CLASS(cls)->snapshot = canvasSnapshot;
+    // G_DEFINE_TYPE's, never chained to
+    unused_noeval(cxui_gtk_canvas_parent_class);
 }
 
 static void cxui_gtk_canvas_init(CxUiGtkCanvas* c)

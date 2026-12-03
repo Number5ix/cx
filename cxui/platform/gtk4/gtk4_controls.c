@@ -894,6 +894,8 @@ static void tabPageAllocate(GtkWidget* w, int width, int height, int baseline)
 static void cxui_gtk_tab_page_class_init(CxUiGtkTabPageClass* cls)
 {
     GTK_WIDGET_CLASS(cls)->size_allocate = tabPageAllocate;
+    // G_DEFINE_TYPE's, never chained to
+    unused_noeval(cxui_gtk_tab_page_parent_class);
 }
 
 static void cxui_gtk_tab_page_init(CxUiGtkTabPage* p)
