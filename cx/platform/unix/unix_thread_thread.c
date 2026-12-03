@@ -92,7 +92,7 @@ static void* _thrEntryPoint(void* data)
 #if defined(_PLATFORM_MACOS)
     pthread_setname_np(strC(thr->name));   // can only name the calling thread
 #else
-    pthread_setname_np(thr->pthr, strC(thr->name));
+    pthread_setname_np(pthread_self(), strC(thr->name));
 #endif
 
     thr->exitCode = thr->entry(Thread(thr));
