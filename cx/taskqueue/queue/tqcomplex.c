@@ -460,7 +460,8 @@ bool ComplexTaskQueue__runTask(_In_ ComplexTaskQueue* self, _Inout_ BasicTask** 
         // If this isn't a ComplexTask it might still be a Task
         if (!task)
             task = objDynCast(Task, *pbtask);
-        if (task && task->oncomplete)
+        // consumed even when empty, so that a taskWait after this returns at once
+        if (task)
             cchainCallOnce(&task->oncomplete, stvar(object, task));
 
         if (tcon.notifyev) {

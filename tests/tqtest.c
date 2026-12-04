@@ -1412,6 +1412,52 @@ static int test_tqtest_timeout(void) {
     return ret;
 }
 
+// A task that finished before anyone waited on it, and had no completion callbacks, must not
+// leave taskWait waiting for a completion that has already happened.
+static int tqtest_waitdone(bool complex)
+{
+    int ret = 0;
+
+    TaskQueueConfig conf;
+    tqPresetBalanced(&conf);
+    if (!complex)
+        conf.flags |= TQ_NoComplex;
+    TaskQueue* q = tqCreate(_S"Test", &conf);
+    if (!q || !tqStart(q))
+        TEST_FAIL(1, _SL("!q || !tqStart(q)"), stvNone);
+
+    TQTest1* t = tqtest1Create(1, 2, NULL);
+    tqAdd(q, t);
+    int64 deadline = clockTimer() + timeS(5);
+    while (!taskIsComplete(t) && clockTimer() < deadline)
+        osSleep(timeMS(1));
+    if (!taskIsComplete(t))
+        TEST_FAILV(ret, 1, _SL("the task didn't finish"), stvNone);
+
+    int64 start = clockTimer();
+    if (!taskWait(t, timeS(5)))
+        TEST_FAILV(ret, 1, _SL("!taskWait(t, timeS(5))"), stvNone);
+    if (clockTimer() - start > timeS(1))
+        TEST_FAILV(ret, 1, _SL("taskWait on a finished task waited ${int} ms"),
+                   stvar(int64, timeToMsec(clockTimer() - start)));
+
+    tqShutdown(q, timeS(60));
+    tqRelease(&q);
+    objRelease(&t);
+
+    return ret;
+}
+
+static int test_tqtest_waitdone(void)
+{
+    return tqtest_waitdone(false);
+}
+
+static int test_tqtest_waitdone_complex(void)
+{
+    return tqtest_waitdone(true);
+}
+
 static bool tqtest_capturecb(stvlist *cvars, stvlist *args)
 {
     unused_noeval(args);
@@ -1491,6 +1537,8 @@ testfunc tqtest_funcs[] = {
     { "reqlifo",               test_tqtest_reqlifo              },
     { "reqgate",               test_tqtest_reqgate              },
     { "timeout",               test_tqtest_timeout              },
+    { "waitdone",              test_tqtest_waitdone             },
+    { "waitdone_complex",      test_tqtest_waitdone_complex     },
     { "manual",                test_tqtest_manual               },
     { "oneshot",               test_tqtest_oneshot              },
     { "manualwake",            test_tqtest_manualwake           },

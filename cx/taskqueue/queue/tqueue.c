@@ -212,9 +212,10 @@ bool TaskQueue__runTask(_In_ TaskQueue* self, _Inout_ BasicTask** pbtask, _In_ T
         btask_setState(*pbtask, TASK_Failed);
     }
 
-    // See if this is a full-fledged Task we need to do completion callbacks on
+    // See if this is a full-fledged Task we need to do completion callbacks on. The chain is
+    // consumed even when empty, so that a taskWait after this returns at once.
     Task* task = objDynCast(Task, *pbtask);
-    if (task && task->oncomplete)
+    if (task)
         cchainCallOnce(&task->oncomplete, stvar(object, task));
 
     if (tcon.notifyev) {
