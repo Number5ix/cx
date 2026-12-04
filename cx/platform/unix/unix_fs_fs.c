@@ -370,10 +370,18 @@ bool fsSearchNext(FSSearchIter* iter)
         if (strcmp(de->d_name, ".") && strcmp(de->d_name, "..") &&
             (strEmpty(search->pattern) || pathMatch((string)de->d_name, search->pattern, 0))) {
             strCopy(&iter->name, (string)de->d_name);
-            if (de->d_type == DT_DIR)
+            if (de->d_type == DT_DIR) {
                 iter->type = FS_Directory;
-            else
+            } else if (de->d_type == DT_LNK || de->d_type == DT_UNKNOWN) {
+                // Chase links to get the actual type
+                struct stat st;
+                iter->type = fstatat(dirfd(search->d), de->d_name, &st, 0) == 0 &&
+                                     S_ISDIR(st.st_mode) ?
+                                 FS_Directory :
+                                 FS_File;
+            } else {
                 iter->type = FS_File;
+            }
 
             if (search->stat) {
                 string tpath = 0;

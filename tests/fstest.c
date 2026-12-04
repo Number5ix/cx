@@ -6,6 +6,10 @@
 #include <cx/time/clock.h>
 #include <cx/time/time.h>
 
+#if defined(_PLATFORM_UNIX)
+#include <unistd.h>
+#endif
+
 #define TEST_FILE fstest
 #define TEST_FUNCS fstest_funcs
 #include "common.h"
@@ -470,10 +474,108 @@ out:
     return ret;
 }
 
+#if defined(_PLATFORM_UNIX)
+// A search types a link by what it points at, so a case-insensitive VFS, which walks the listings,
+// goes through a linked directory (macOS's /tmp is one)
+static int test_fs_symlinks()
+{
+    int ret = 0;
+    string cwd = 0, dir = 0, real = 0, file = 0, link = 0, broken = 0, pdir = 0, preal = 0;
+    FSFile* fh   = NULL;
+    VFS* vfs     = NULL;
+    bool sawlink = false, sawbroken = false;
+    FSSearchIter iter;
+
+    fsCurDir(&cwd);
+    pathJoin(&dir, cwd, _S"cx_fstest_links");
+    pathJoin(&real, dir, _S"real");
+    pathJoin(&file, real, _S"f.txt");
+    pathJoin(&link, dir, _S"link");
+    pathJoin(&broken, dir, _S"broken");
+    if (!fsCreateAll(real)) {
+        TEST_FAILV(ret, 1, _SL("fsCreateAll('${string}') failed"), stvar(strref, real));
+        goto out;
+    }
+    fh = fsOpen(file, FS_Overwrite);
+    if (!fh) {
+        TEST_FAILV(ret, 1, _SL("could not create '${string}'"), stvar(strref, file));
+        goto out;
+    }
+    fileWrite(fh, "x", 1, NULL);
+    fileClose(&fh);
+
+    pathToPlatform(&pdir, link);
+    pathToPlatform(&preal, real);
+    if (symlink(strC(preal), strC(pdir)) != 0) {
+        TEST_FAILV(ret, 1, _SL("symlink to '${string}' failed"), stvar(strref, preal));
+        goto out;
+    }
+    pathToPlatform(&pdir, broken);
+    if (symlink("nowhere", strC(pdir)) != 0) {
+        TEST_FAILV(ret, 1, _SL("symlink '${string}' failed"), stvar(strref, pdir));
+        goto out;
+    }
+
+    if (!fsSearchInit(&iter, dir, NULL, false)) {
+        TEST_FAILV(ret, 1, _SL("fsSearchInit('${string}') failed"), stvar(strref, dir));
+    } else {
+        for (; fsSearchValid(&iter); fsSearchNext(&iter)) {
+            if (strEq(iter.name, _S"link")) {
+                sawlink = true;
+                if (iter.type != FS_Directory)
+                    TEST_FAILV(ret, 1, _SL("a link to a directory listed as ${int}"),
+                               stvar(int32, iter.type));
+            } else if (strEq(iter.name, _S"broken")) {
+                sawbroken = true;
+                if (iter.type != FS_File)
+                    TEST_FAILV(ret, 1, _SL("a dangling link listed as ${int}"),
+                               stvar(int32, iter.type));
+            }
+        }
+    }
+    fsSearchFinish(&iter);
+    if (!sawlink || !sawbroken)
+        TEST_FAILV(ret, 1, _SL("the links weren't listed"), stvNone);
+
+    vfs = vfsCreate(0);
+    if (!vfsMountFS(vfs, _S"/", dir)) {
+        TEST_FAILV(ret, 1, _SL("vfsMountFS('${string}') failed"), stvar(strref, dir));
+    } else {
+        if (vfsStat(vfs, _S"/link/f.txt", NULL) != FS_File)
+            TEST_FAILV(ret, 1, _SL("/link/f.txt not found through the link"), stvNone);
+        if (vfsStat(vfs, _S"/LINK/F.TXT", NULL) != FS_File)
+            TEST_FAILV(ret, 1, _SL("/LINK/F.TXT not found through the link"), stvNone);
+    }
+
+out:
+    if (vfs)
+        vfsDestroy(&vfs);
+    if (fh)
+        fileClose(&fh);
+    fsDelete(link);
+    fsDelete(broken);
+    fsDelete(file);
+    fsRemoveDir(real);
+    fsRemoveDir(dir);
+    strDestroy(&cwd);
+    strDestroy(&dir);
+    strDestroy(&real);
+    strDestroy(&file);
+    strDestroy(&link);
+    strDestroy(&broken);
+    strDestroy(&pdir);
+    strDestroy(&preal);
+    return ret;
+}
+#endif
+
 testfunc fstest_funcs[] = {
     { "pathmatch", test_fs_pathmatch },
     { "file", test_fs_file },
     { "sbufregister", test_fs_sbufregister },
     { "ops", test_fs_ops },
+#if defined(_PLATFORM_UNIX)
+    { "symlinks", test_fs_symlinks },
+#endif
     { 0, 0 }
 };

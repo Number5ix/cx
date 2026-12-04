@@ -486,6 +486,9 @@ add_test(NAME "\"fs: Path Matching\"" COMMAND test_runner fstest pathmatch)
 add_test(NAME "\"fs: File Handles\"" COMMAND test_runner fstest file)
 add_test(NAME "\"fs: Stream Buffer Registrations\"" COMMAND test_runner fstest sbufregister)
 add_test(NAME "\"fs: Directory and search operations\"" COMMAND test_runner fstest ops)
+if(CX_PLATFORM_IS_UNIX)
+    add_test(NAME "\"fs: Symbolic links\"" COMMAND test_runner fstest symlinks)
+endif()
 # Each entry below runs several subtests from fswatchtest.c in a single process; see
 # `test_runner fswatchtest <name>` to run one subtest in isolation.
 add_test(NAME "\"fswatch: Basic Events\"" COMMAND test_runner fswatchtest grp_basic)
