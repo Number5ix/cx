@@ -330,6 +330,7 @@ const CxUiBackend _cxuiAppKitBackend = {
     .windowSetResizable = _cxuiAppKitWindowSetResizable,
     .windowBeginDrag    = _cxuiAppKitWindowBeginDrag,
     .windowShow        = _cxuiAppKitWindowShow,
+    .windowRaise       = _cxuiAppKitWindowRaise,
     .windowHide        = _cxuiAppKitWindowHide,
     .windowSetTitle    = _cxuiAppKitWindowSetTitle,
     .windowSetSize     = _cxuiAppKitWindowSetSize,

@@ -2,6 +2,7 @@
 
 #include <cx/format.h>
 #include <cx/fs.h>
+#include <cx/sys/env.h>
 
 #ifdef GDK_WINDOWING_X11
 #include <gdk/x11/gdkx.h>
@@ -506,4 +507,14 @@ void _cxuiGtk4ClipboardStore(void)
         xaFree(st);
     else
         st->abandoned = true;
+}
+
+// ---- activation ----
+
+_Use_decl_annotations_
+bool cxuiHandOffActivation(string* token)
+{
+    if (envGet(token, _SL("XDG_ACTIVATION_TOKEN")) && !strEmpty(*token))
+        return true;
+    return envGet(token, _SL("DESKTOP_STARTUP_ID")) && !strEmpty(*token);
 }

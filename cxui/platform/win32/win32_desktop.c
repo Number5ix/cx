@@ -289,3 +289,11 @@ bool _cxuiWin32TestClipboardRaw(string* out)
 {
     return clipboardGet(out);
 }
+
+_Use_decl_annotations_
+bool cxuiHandOffActivation(string* token)
+{
+    strClear(token);
+    AllowSetForegroundWindow(ASFW_ANY);
+    return false;
+}

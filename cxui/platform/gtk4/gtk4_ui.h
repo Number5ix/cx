@@ -7,6 +7,8 @@
 // gtk4_window.c
 CxUiPeer* _cxuiGtk4WindowCreate(CxUiWindow* w);
 void _cxuiGtk4WindowShow(CxUiPeer* p, uint32 mode);
+void _cxuiGtk4WindowRaise(CxUiPeer* p, strref token);
+void _cxuiGtk4WindowSetActivation(CxUiPeer* p, strref token);
 void _cxuiGtk4WindowHide(CxUiPeer* p);
 void _cxuiGtk4WindowSetTitle(CxUiPeer* p, strref title);
 void _cxuiGtk4WindowSetSize(CxUiPeer* p, CxUiSize dips);

@@ -95,6 +95,11 @@ typedef struct CxUiBackend {
     void (*windowLayoutBegin)(CxUiPeer* p);
     void (*windowLayoutEnd)(CxUiPeer* p);
     void (*windowShow)(CxUiPeer* p, uint32 mode);
+    // Brings a shown window forward and activates it, restoring it if minimized but leaving it
+    // maximized or fullscreen. token is an activation token from another process, or empty.
+    void (*windowRaise)(CxUiPeer* p, strref token);
+    // Keeps an activation token for a hidden window's next show. NULL where the platform has none.
+    void (*windowSetActivation)(CxUiPeer* p, strref token);
     void (*windowHide)(CxUiPeer* p);
     void (*windowSetTitle)(CxUiPeer* p, strref title);
     void (*windowSetSize)(CxUiPeer* p, CxUiSize dips);

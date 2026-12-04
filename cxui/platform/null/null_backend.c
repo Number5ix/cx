@@ -118,6 +118,7 @@ typedef struct NullPeer {
     CxUiPoint pos;
     uint32 mode;
     uint32 state;   // CxUiWindowStates
+    uint32 unminState;   // the state a minimized window comes back to
     // CxUiFullscreen, the monitor it covers, and the state to go back to
     uint32 fullscreen;
     CxUiRect fsMonitor;
@@ -131,6 +132,8 @@ typedef struct NullPeer {
     bool borderless;
     bool focusCues;
     int32 drags;
+    int32 raises;
+    string activation;   // the token from the last raise, or kept for the next show
     // The native owner: a popup's parent while it runs, otherwise ownedBy
     CxUiPeer* owner;
     CxUiPeer* ownedBy;
@@ -240,6 +243,7 @@ static void nullPeerDestroy(CxUiPeer* p)
             link = &w->nextWindow;
     }
     strDestroy(&((NullPeer*)p)->title);
+    strDestroy(&((NullPeer*)p)->activation);
     xaFree(p);
 }
 
@@ -280,6 +284,8 @@ static void nullWindowShow(CxUiPeer* p, uint32 mode)
     // The core takes a window out of fullscreen itself.
     if (np->fullscreen && mode != CXUI_SHOW_Minimized)
         return;
+    if (mode == CXUI_SHOW_Minimized && np->state != CXUI_WINDOW_Minimized)
+        np->unminState = np->state;
     np->state = mode == CXUI_SHOW_Maximized   ? CXUI_WINDOW_Maximized
                 : mode == CXUI_SHOW_Minimized ? CXUI_WINDOW_Minimized
                                               : CXUI_WINDOW_Normal;
@@ -300,6 +306,20 @@ static bool nullWindowSetFullscreen(CxUiPeer* peer, uint32 mode, const CxUiMonit
         _cxuiWindowStateChanged(peer, state);
     }
     return true;
+}
+
+static void nullWindowRaise(CxUiPeer* p, strref token)
+{
+    NullPeer* np = (NullPeer*)p;
+    np->raises++;
+    strDup(&np->activation, token);
+    if (np->state == CXUI_WINDOW_Minimized)
+        np->state = np->unminState;
+}
+
+static void nullWindowSetActivation(CxUiPeer* p, strref token)
+{
+    strDup(&((NullPeer*)p)->activation, token);
 }
 
 static void nullWindowHide(CxUiPeer* p)
@@ -1811,6 +1831,8 @@ bool cxuiTestWindowInfo(CxUiWindow* w, CxUiTestWindowInfo* out)
     out->resizable  = p->resizable;
     out->borderless = p->borderless;
     out->drags      = p->drags;
+    out->raises     = p->raises;
+    out->activation = p->activation;
     out->bg         = p->bg;
     return true;
 }
@@ -2440,6 +2462,8 @@ const CxUiBackend _cxuiNullBackend = {
     .windowBeginDrag    = nullWindowBeginDrag,
     .windowShow        = nullWindowShow,
     .windowHide        = nullWindowHide,
+    .windowRaise       = nullWindowRaise,
+    .windowSetActivation = nullWindowSetActivation,
     .windowSetTitle    = nullWindowSetTitle,
     .windowSetSize     = nullWindowSetSize,
     .windowGetPosition = nullWindowGetPosition,

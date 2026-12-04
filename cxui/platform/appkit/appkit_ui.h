@@ -24,6 +24,7 @@ NSString* _cxuiAppKitString(strref s);
 // appkit_window.m
 CxUiPeer* _cxuiAppKitWindowCreate(CxUiWindow* w);
 void _cxuiAppKitWindowShow(CxUiPeer* p, uint32 mode);
+void _cxuiAppKitWindowRaise(CxUiPeer* p, strref token);
 void _cxuiAppKitWindowHide(CxUiPeer* p);
 void _cxuiAppKitWindowSetTitle(CxUiPeer* p, strref title);
 void _cxuiAppKitWindowSetSize(CxUiPeer* p, CxUiSize dips);

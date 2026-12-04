@@ -545,6 +545,17 @@ void _cxuiWin32WindowShow(CxUiPeer* p, uint32 mode)
     ShowWindow(((Win32Window*)p)->hwnd, mode < sizeof(cmds) / sizeof(cmds[0]) ? cmds[mode] : SW_SHOWNORMAL);
 }
 
+// SW_RESTORE brings a minimized window back maximized if it was. SetForegroundWindow works only
+// while this process may take the foreground, as cxuiHandOffActivation() lets it.
+void _cxuiWin32WindowRaise(CxUiPeer* p, strref token)
+{
+    unused_noeval(token);
+    HWND hwnd = ((Win32Window*)p)->hwnd;
+    if (IsIconic(hwnd))
+        ShowWindow(hwnd, SW_RESTORE);
+    SetForegroundWindow(hwnd);
+}
+
 void _cxuiWin32WindowHide(CxUiPeer* p)
 {
     ShowWindow(((Win32Window*)p)->hwnd, SW_HIDE);

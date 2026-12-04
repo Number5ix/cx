@@ -96,6 +96,23 @@ void cxuiDoubleClick(_Out_ int64* time, _Out_ int32* distance);
 /// @endcode
 bool cxuiKeepDisplayAwake(bool on, _In_opt_ strref reason);
 
+/// Hands this process's right to bring a window forward to another process
+///
+/// For a second copy of a program that asks the first to show its window, then exits: send the
+/// token to the first copy, which passes it to cxuiWindowRaise(). Call this before showing any
+/// window, and on Linux before cxui starts, because GTK takes the token from the environment
+/// when it starts. Any thread.
+///
+/// - **Linux**: the activation token the desktop started this process with (XDG_ACTIVATION_TOKEN
+///   on Wayland, DESKTOP_STARTUP_ID on X11).
+/// - **Windows**: there is no token, but any process may bring a window forward until the user
+///   next uses the keyboard or mouse.
+/// - **macOS**: nothing; opening an app that is already running brings it forward.
+///
+/// @param token Receives the token, or is set to empty
+/// @return true if there is a token to send
+bool cxuiHandOffActivation(_Inout_ string* token);
+
 /// Called when monitors are connected, disconnected or rearranged, or their settings change
 ///
 /// Raised on the UI thread, with no arguments; call cxuiMonitors() again for the new list. Attach

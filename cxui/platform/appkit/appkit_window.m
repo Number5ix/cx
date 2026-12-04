@@ -684,6 +684,16 @@ void _cxuiAppKitWindowShow(CxUiPeer* p, uint32 mode)
     }
 }
 
+void _cxuiAppKitWindowRaise(CxUiPeer* p, strref token)
+{
+    unused_noeval(token);
+    NSWindow* win = nsWindow(p);
+    if (win.miniaturized)
+        [win deminiaturize:nil];
+    [win makeKeyAndOrderFront:nil];
+    [NSApp activate];
+}
+
 // AppKit would take the windows it owns away with it.
 void _cxuiAppKitWindowHide(CxUiPeer* p)
 {

@@ -414,6 +414,113 @@ static int test_cxuid_window(void)
     return 0;
 }
 
+// ---- raising ----
+
+typedef struct UiRaiseTest {
+    CxUiWindow* w;
+} UiRaiseTest;
+
+static bool uiRaiseBuild(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(args);
+    UiRaiseTest* t = stvlAtPtr(cvars, 0);
+    t->w = cxuiWindowCreate(&(CxUiWindowDesc){ .title = _S"cxui raise test", .size = { 320, 200 } });
+    cxuiWindowShow(t->w, CXUI_SHOW_Normal);
+    return true;
+}
+
+static bool uiRaiseShow(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(args);
+    UiRaiseTest* t = stvlAtPtr(cvars, 0);
+    cxuiWindowShow(t->w, stvlAt(cvars, 1, uint32));
+    return true;
+}
+
+static bool uiRaiseHide(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(args);
+    cxuiWindowHide(((UiRaiseTest*)stvlAtPtr(cvars, 0))->w);
+    return true;
+}
+
+// Polled with a CxUiWindowStates
+static bool uiRaiseIsState(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(args);
+    UiRaiseTest* t   = stvlAtPtr(cvars, 0);
+    CxUiPlacement pl = { 0 };
+    return cxuiWindowIsVisible(t->w) && cxuiWindowPlacement(t->w, &pl) && pl.state == (uint32)stvlAt(cvars, 1, int32);
+}
+
+static bool uiWinIsShownRaise(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(args);
+    return cxuiWindowIsVisible(((UiRaiseTest*)stvlAtPtr(cvars, 0))->w);
+}
+
+static bool uiRaiseIsActive(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(args);
+    bool active = false;
+    return cxuiTestWindowActive(((UiRaiseTest*)stvlAtPtr(cvars, 0))->w, &active) && active;
+}
+
+// A minimized window raised from another thread comes back as it was, maximized if it was, and a
+// hidden one is shown. Whether it becomes the active window is up to the window manager, and
+// headless displays may have none, so only that is reported rather than checked.
+static int test_cxuid_raise(void)
+{
+    string token = 0;
+    cxuiHandOffActivation(&token);
+    UI_START_NATIVE();
+
+    UiRaiseTest t = { 0 };
+    cxuiCallSync(closureCreate(uiRaiseBuild, stvar(ptr, &t)));
+    bool shown = uiPollSyncWithInt(uiRaiseIsState, &t, CXUI_WINDOW_Normal, timeS(5));
+
+    cxuiCallSync(closureCreate(uiRaiseShow, stvar(ptr, &t), stvar(uint32, CXUI_SHOW_Minimized)));
+    bool minimized = uiPollSyncWithInt(uiRaiseIsState, &t, CXUI_WINDOW_Minimized, timeS(3));
+    cxuiWindowRaise(t.w, token);
+    bool restored = uiPollSyncWithInt(uiRaiseIsState, &t, CXUI_WINDOW_Normal, timeS(5));
+    bool active   = uiPollSync(uiRaiseIsActive, &t, timeS(2));
+
+    cxuiCallSync(closureCreate(uiRaiseShow, stvar(ptr, &t), stvar(uint32, CXUI_SHOW_Maximized)));
+    bool maximized = uiPollSyncWithInt(uiRaiseIsState, &t, CXUI_WINDOW_Maximized, timeS(3));
+    bool keptMax   = true;
+    if (maximized) {
+        cxuiCallSync(closureCreate(uiRaiseShow, stvar(ptr, &t), stvar(uint32, CXUI_SHOW_Minimized)));
+        if (uiPollSyncWithInt(uiRaiseIsState, &t, CXUI_WINDOW_Minimized, timeS(3))) {
+            cxuiWindowRaise(t.w, NULL);
+            keptMax = uiPollSyncWithInt(uiRaiseIsState, &t, CXUI_WINDOW_Maximized, timeS(5));
+        }
+    }
+
+    cxuiCallSync(closureCreate(uiRaiseHide, stvar(ptr, &t)));
+    cxuiWindowRaise(t.w, NULL);
+    bool reshown = uiPollSync(uiWinIsShownRaise, &t, timeS(5));
+
+    cxuiShutdown();
+    objRelease(&t.w);
+    strDestroy(&token);
+
+    if (!shown)
+        TEST_FAIL(1, _SL("the window wasn't shown"), stvNone);
+    if (!minimized)
+        TEST_INFO(_SL("the window wasn't minimized (no window manager?); raising it wasn't checked"), stvNone);
+    else if (!restored)
+        TEST_FAIL(1, _SL("raising didn't restore the minimized window"), stvNone);
+    if (!active)
+        TEST_INFO(_SL("the raised window didn't become active (up to the window manager)"), stvNone);
+    if (!maximized)
+        TEST_INFO(_SL("the window wasn't maximized (no window manager?)"), stvNone);
+    if (!keptMax)
+        TEST_FAIL(1, _SL("raising a minimized maximized window didn't bring it back maximized"), stvNone);
+    if (!reshown)
+        TEST_FAIL(1, _SL("raising a hidden window didn't show it"), stvNone);
+    return 0;
+}
+
 // ---- popups and message boxes ----
 
 typedef struct UiBoxFlood {
@@ -6149,6 +6256,7 @@ testfunc cxuidisplaytest_funcs[] = {
     { "flood", test_cxuid_flood },
     { "grp_loop", test_cxuid_grp_loop },
     { "window", test_cxuid_window },
+    { "raise", test_cxuid_raise },
     { "canvas", test_cxuid_canvas },
     { "layout", test_cxuid_layout },
     { "containers", test_cxuid_containers },

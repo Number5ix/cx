@@ -407,6 +407,33 @@ void _cxuiGtk4WindowShow(CxUiPeer* peer, uint32 mode)
     }
 }
 
+// A token given to a mapped window activates it at once on Wayland. On X11 it ends the startup
+// notification, and its "_TIME" part, given as an ID of its own, presents the window with the time
+// of the user's action, which the window manager checks before activating it.
+void _cxuiGtk4WindowRaise(CxUiPeer* peer, strref token)
+{
+    GtkWindow* win = ((Gtk4Window*)peer)->win;
+    gtk_window_unminimize(win);
+    if (strEmpty(token)) {
+        gtk_window_present(win);
+        return;
+    }
+    gtk_window_set_startup_id(win, strC(token));
+    if (!_cxuiGtk4X11Display())
+        return;
+    const char* stamp = g_strrstr(strC(token), "_TIME");
+    if (stamp)
+        gtk_window_set_startup_id(win, stamp);
+    else
+        gtk_window_present(win);
+}
+
+// Kept by GTK until the window is mapped, when it activates the window with it.
+void _cxuiGtk4WindowSetActivation(CxUiPeer* peer, strref token)
+{
+    gtk_window_set_startup_id(((Gtk4Window*)peer)->win, strC(token));
+}
+
 void _cxuiGtk4WindowHide(CxUiPeer* p)
 {
     gtk_widget_set_visible(GTK_WIDGET(((Gtk4Window*)p)->win), FALSE);

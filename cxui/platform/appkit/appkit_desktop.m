@@ -114,3 +114,10 @@ bool _cxuiAppKitClipboardGetText(string* out)
     strDup(out, (strref)s.UTF8String);
     return true;
 }
+
+_Use_decl_annotations_
+bool cxuiHandOffActivation(string* token)
+{
+    strClear(token);
+    return false;
+}

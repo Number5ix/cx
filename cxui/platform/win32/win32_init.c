@@ -174,6 +174,7 @@ const CxUiBackend _cxuiWin32Backend = {
     .windowLayoutBegin  = _cxuiWin32WindowLayoutBegin,
     .windowLayoutEnd    = _cxuiWin32WindowLayoutEnd,
     .windowShow        = _cxuiWin32WindowShow,
+    .windowRaise       = _cxuiWin32WindowRaise,
     .windowHide        = _cxuiWin32WindowHide,
     .windowSetTitle    = _cxuiWin32WindowSetTitle,
     .windowSetSize     = _cxuiWin32WindowSetSize,

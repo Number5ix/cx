@@ -1489,6 +1489,83 @@ static int test_cxui_windowoffthread(void)
     return 0;
 }
 
+// Raising restores a minimized window as it was and passes the token on; a hidden window is shown,
+// with the token kept for the show.
+UI_TEST(windowraise)
+{
+    CxUiWindow* w = cxuiWindowCreate(&(CxUiWindowDesc){ .size = { 300, 200 } });
+    cxuiWindowShow(w, CXUI_SHOW_Normal);
+    cxuiWindowRaise(w, NULL);
+    CxUiTestWindowInfo info;
+    cxuiTestWindowInfo(w, &info);
+    if (info.raises != 1 || !strEmpty(info.activation) || info.state != CXUI_WINDOW_Normal)
+        TEST_FAIL(1, _SL("a shown window: ${int} raises, state ${uint}"), stvar(int32, info.raises),
+                  stvar(uint32, info.state));
+
+    cxuiWindowShow(w, CXUI_SHOW_Maximized);
+    cxuiWindowShow(w, CXUI_SHOW_Minimized);
+    cxuiWindowRaise(w, _SL("token-1"));
+    cxuiTestWindowInfo(w, &info);
+    if (info.raises != 2 || !strEq(info.activation, _SL("token-1")) || info.state != CXUI_WINDOW_Maximized)
+        TEST_FAIL(1, _SL("a minimized maximized window: ${int} raises, token '${string}', state ${uint}"),
+                  stvar(int32, info.raises), stvar(strref, info.activation), stvar(uint32, info.state));
+
+    cxuiWindowHide(w);
+    cxuiWindowRaise(w, _SL("token-2"));
+    cxuiTestWindowInfo(w, &info);
+    if (!cxuiWindowIsVisible(w) || !info.visible || info.mode != CXUI_SHOW_Normal || info.raises != 2 ||
+        !strEq(info.activation, _SL("token-2")))
+        TEST_FAIL(1, _SL("a hidden window: visible ${bool}, mode ${uint}, ${int} raises, token '${string}'"),
+                  stvar(bool, info.visible), stvar(uint32, info.mode), stvar(int32, info.raises),
+                  stvar(strref, info.activation));
+
+    cxuiDestroy(w);
+    cxuiWindowRaise(w, _SL("token-3"));
+    if (cxuiWindowIsVisible(w))
+        TEST_FAIL(1, _SL("raising a destroyed window showed it"), stvNone);
+    objRelease(&w);
+    return 0;
+}
+
+static bool uiWindowRaises(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(args);
+    CxUiTestWindowInfo info;
+    cxuiTestWindowInfo(stvlAtObj(cvars, 0, CxUiWindow), &info);
+    *(int32*)stvlAtPtr(cvars, 1) = info.raises;
+    strDup((string*)stvlAtPtr(cvars, 2), info.activation);
+    return true;
+}
+
+// A raise from another thread runs on the UI thread with its own copy of the token.
+static int test_cxui_windowraiseoffthread(void)
+{
+    if (!cxuiStart(&nullStart))
+        TEST_FAIL(1, _SL("cxuiStart failed"), stvNone);
+
+    CxUiWindow* w = cxuiWindowCreate(&(CxUiWindowDesc){ .closeAction = CXUI_OnClose_Destroy });
+    cxuiWindowShow(w, CXUI_SHOW_Minimized);
+    string token = 0;
+    strDup(&token, _SL("from-another-thread"));
+    cxuiWindowRaise(w, token);
+    strDestroy(&token);
+    int32 raises = 0;
+    string seen  = 0;
+    cxuiCallSync(closureCreate(uiWindowRaises, stvar(object, w), stvar(ptr, &raises), stvar(ptr, &seen)));
+    uint32 state = windowState(w);
+    cxuiShutdown();
+    objRelease(&w);
+
+    int ret = 0;
+    if (raises != 1 || !strEq(seen, _SL("from-another-thread")) || state != 2 + CXUI_SHOW_Minimized) {
+        logFmt(Error, _SL("off the UI thread: ${int} raises, token '${string}', state ${uint}"), stvar(int32, raises),
+               stvar(string, seen), stvar(uint32, state));
+        ret = 1;
+    }
+    strDestroy(&seen);
+    return ret;
+}
+
 // ---- popups and message boxes ----
 
 static CxUiResult timerEndPopup(stvlist* cvars, CxUiTimerEvent* ev)
@@ -8663,7 +8740,8 @@ static int test_cxui_grp_modal(void)
 static int test_cxui_grp_windows(void)
 {
     TEST_CHAIN(test_cxui_windowmodel, test_cxui_windowtheme, test_cxui_windowclose, test_cxui_windowcontent,
-               test_cxui_windowlifetime, test_cxui_windowoffthread, test_cxui_windowowner, test_cxui_windownear);
+               test_cxui_windowlifetime, test_cxui_windowoffthread, test_cxui_windowowner, test_cxui_windownear,
+               test_cxui_windowraise, test_cxui_windowraiseoffthread);
 }
 
 static int test_cxui_grp_keystimers(void)
@@ -11768,6 +11846,8 @@ testfunc cxuitest_funcs[] = {
     { "colorthread", test_cxui_colorthread },
     { "windowowner", test_cxui_windowowner },
     { "windownear", test_cxui_windownear },
+    { "windowraise", test_cxui_windowraise },
+    { "windowraiseoffthread", test_cxui_windowraiseoffthread },
     { "headless", test_cxui_headless },
     { "modalshutdown", test_cxui_modalshutdown },
     { "grp_modal", test_cxui_grp_modal },

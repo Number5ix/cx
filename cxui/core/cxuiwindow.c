@@ -258,6 +258,36 @@ void CxUiWindow_show(_In_ CxUiWindow* self, uint32 mode)
     }
 }
 
+static bool windowRaiseTask(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(args);
+    CxUiWindow_raise(stvlAtObj(cvars, 0, CxUiWindow), stvlAt(cvars, 1, string));
+    return true;
+}
+
+void CxUiWindow_raise(_In_ CxUiWindow* self, _In_opt_ strref token)
+{
+    if (!cxuiIsUIThread()) {
+        if (self)
+            cxuiPost(closureCreate(windowRaiseTask, stvar(object, self), stvar(strref, token)));
+        return;
+    }
+    if (!CxUiWindow_realize(self))
+        return;
+    if (!self->_visible) {
+        if (!strEmpty(token) && _cxui.backend->windowSetActivation) {
+            _cxuiNativeEnter();
+            _cxui.backend->windowSetActivation(self->peer, token);
+            _cxuiNativeLeave();
+        }
+        CxUiWindow_show(self, CXUI_SHOW_Normal);
+        return;
+    }
+    _cxuiNativeEnter();
+    _cxui.backend->windowRaise(self->peer, token);
+    _cxuiNativeLeave();
+}
+
 void CxUiWindow_hide(_In_ CxUiWindow* self)
 {
     if (windowOffThread(self, WINOP_Hide, 0) || !windowLive(self))

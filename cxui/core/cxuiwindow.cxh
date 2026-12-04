@@ -119,6 +119,20 @@
     /// window's closeAction follows. Any thread, as for cxuiWindowShow().
     unbound void close();
 
+    /// Brings the window in front of the others and makes it the active window
+    ///
+    /// For a program that a second copy of itself asks to come forward. A minimized window comes
+    /// back as it was, still maximized or fullscreen if it was; a hidden one is shown as
+    /// cxuiWindowShow() with CXUI_SHOW_Normal shows it. Systems don't let a program in the
+    /// background take focus by itself: pass what the second copy got from
+    /// cxuiHandOffActivation(). Without it, or where the system refuses, the window may only ask
+    /// for attention, with a flashing taskbar button or a notification.
+    ///
+    /// Any thread, as for cxuiWindowShow().
+    ///
+    /// @param token The token from cxuiHandOffActivation() in the process the user started, or NULL
+    unbound void raise([in] [opt] strref token);
+
     /// Creates the native window without showing it
     ///
     /// Showing a window does this as well. Use it to apply native settings before the first show.

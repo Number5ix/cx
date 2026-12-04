@@ -40,6 +40,8 @@ typedef struct CxUiTestWindowInfo {
     bool resizable;
     bool borderless;
     int32 drags;           // moves started by cxuiWindowBeginDrag()
+    int32 raises;          // cxuiWindowRaise() calls on the shown window
+    strref activation;     // the last activation token given, borrowed from the peer
     CxUiColor bg;          // client area background
 } CxUiTestWindowInfo;
 

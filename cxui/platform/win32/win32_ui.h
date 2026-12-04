@@ -32,6 +32,7 @@ typedef struct Win32BackBuffer {
 bool _cxuiWin32WindowInit(HINSTANCE inst);
 CxUiPeer* _cxuiWin32WindowCreate(CxUiWindow* w);
 void _cxuiWin32WindowShow(CxUiPeer* p, uint32 mode);
+void _cxuiWin32WindowRaise(CxUiPeer* p, strref token);
 void _cxuiWin32WindowHide(CxUiPeer* p);
 void _cxuiWin32WindowSetTitle(CxUiPeer* p, strref title);
 void _cxuiWin32WindowSetSize(CxUiPeer* p, CxUiSize dips);
