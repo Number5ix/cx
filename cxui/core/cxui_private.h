@@ -21,6 +21,8 @@ typedef struct CxUiRuntime {
     const CxUiBackend* backend;
     TaskQueue* queue;
     int64 tickBudget;
+    // CxUiStartDesc::appId, for the backend's init
+    string appId;
     // Handler calls on the stack (UI thread only). Peer teardown waits until it is back to 0.
     int32 dispatchDepth;
     // Counts sessions, so state left from an earlier one (a timer's running flag) can be told apart.

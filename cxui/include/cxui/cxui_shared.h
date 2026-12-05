@@ -1047,6 +1047,13 @@ typedef struct CxUiStartDesc {
     /// Name of the UI thread, as it appears in debuggers and logs (empty for "UI")
     strref name;
 
+    /// The desktop entry the program's windows belong to: on Linux the name of its .desktop file
+    /// without the extension, which is also the icon the windows show. Taskbars and docks use it
+    /// to group the windows and find their icon; Wayland has no other way to give a window an
+    /// icon. Empty leaves it to the platform. Only the first session's counts; ignored on Windows
+    /// and macOS, where the executable and the bundle say this.
+    strref appId;
+
     /// CxUiStartFlags
     flags_t flags;
 

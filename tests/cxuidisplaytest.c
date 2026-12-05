@@ -57,7 +57,7 @@ static int uiStartNative(void)
         return CX_TEST_SKIP;
     }
 #endif
-    if (cxuiStart(&(CxUiStartDesc){ .name = _S"Display test UI" }))
+    if (cxuiStart(&(CxUiStartDesc){ .name = _S"Display test UI", .appId = _S"cxuidisplaytest" }))
         return 0;
 #if defined(_PLATFORM_MACOS)
     // test_runner can't hand AppKit the main thread; the cxuidisplay program runs these instead.

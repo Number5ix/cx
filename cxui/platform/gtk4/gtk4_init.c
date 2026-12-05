@@ -52,6 +52,11 @@ static bool gtk4Init(flags_t flags)
     if (!gtk_is_initialized())
         gtk_disable_setlocale();
 
+    // GDK names the windows' class (X11) and app ID (Wayland) after the program name, which GLib
+    // can only be given once.
+    if (!strEmpty(_cxui.appId) && !g_get_prgname())
+        g_set_prgname(strC(_cxui.appId));
+
     // Only the first call tries to open a display, and later ones return TRUE even if that
     // failed, so the display itself says whether GTK can be used.
     if (!gtk_init_check() || !gdk_display_get_default()) {
@@ -75,6 +80,9 @@ static bool gtk4Init(flags_t flags)
     g_source_attach(queueSource, NULL);
     _cxuiGtk4ThemeWatch(true);
     _cxuiGtk4DesktopInit();
+    // an icon from the theme for X11, where windows carry their own
+    if (!strEmpty(_cxui.appId))
+        gtk_window_set_default_icon_name(strC(_cxui.appId));
     return true;
 }
 

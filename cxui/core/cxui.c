@@ -164,6 +164,7 @@ static bool cxuiStartWith(const CxUiBackend* backend, const CxUiStartDesc* desc,
 {
     _cxui.backend       = backend;
     _cxui.tickBudget    = (desc && desc->tickBudget > 0) ? desc->tickBudget : CXUI_DEFAULT_TICK_BUDGET;
+    strDup(&_cxui.appId, desc ? desc->appId : NULL);
     _cxui.dispatchDepth = 0;
     _cxui.session++;
     atomicStore(bool, &_cxui.exitRequested, false, Release);
@@ -319,6 +320,7 @@ void cxuiShutdown(void)
 
         tqRelease(&queue);
         _cxui.backend = NULL;
+        strDestroy(&_cxui.appId);
     }
     mutexRelease(&startLock);
 }
