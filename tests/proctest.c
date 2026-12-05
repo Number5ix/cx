@@ -248,6 +248,60 @@ static int test_proc_find_by_name(void)
     return ret;
 }
 
+// With full paths, a process is still found by name, and its path is the cx path fsExe gives.
+static int test_proc_find_fullpath(void)
+{
+    int ret        = 0;
+    ProcessID self = procCurrentID();
+    string name = 0, exe = 0, path = 0, file = 0;
+    sa_ProcessInfo found;
+
+    selfName(&name);
+    fsExe(&exe);
+
+    if (!procFind(&found, name, PROC_EnumFullPath)) {
+        TEST_FAILV(ret, 1, _SL("procFind('${string}', PROC_EnumFullPath) failed"),
+                   stvar(string, name));
+    } else {
+        bool sawself = false;
+        for (int32 i = 0; i < saSize(found); i++) {
+            if (found.a[i].pid != self)
+                continue;
+
+            sawself = true;
+            pathFilename(&file, found.a[i].exepath);
+            if (!strEqi(file, found.a[i].name))
+                TEST_FAILV(ret, 1, _SL("exepath '${string}' doesn't end with the name '${string}'"),
+                           stvar(string, found.a[i].exepath), stvar(string, found.a[i].name));
+#if defined(_PLATFORM_WIN)
+            if (!strEqi(found.a[i].exepath, exe))
+                TEST_FAILV(ret, 1, _SL("exepath '${string}', wanted '${string}'"),
+                           stvar(string, found.a[i].exepath), stvar(string, exe));
+#endif
+        }
+        if (!sawself)
+            TEST_FAILV(ret, 1,
+                       _SL("procFind('${string}', PROC_EnumFullPath) returned ${int} processes, "
+                           "none our own pid ${int}"),
+                       stvar(string, name), stvar(int32, saSize(found)), stvar(int64, self));
+        saDestroy(&found);
+    }
+
+#if defined(_PLATFORM_WIN)
+    Process* proc = procOpen(self);
+    if (!proc || !procExePath(proc, &path) || !strEqi(path, exe))
+        TEST_FAILV(ret, 1, _SL("procExePath gave '${string}', wanted '${string}'"),
+                   stvar(string, path), stvar(string, exe));
+    procRelease(&proc);
+#endif
+
+    strDestroy(&name);
+    strDestroy(&exe);
+    strDestroy(&path);
+    strDestroy(&file);
+    return ret;
+}
+
 static int test_proc_open_by_id(void)
 {
     int ret        = 0;
@@ -1667,8 +1721,8 @@ int test_proc_grp_env(void)
 
 int test_proc_grp_enum(void)
 {
-    TEST_CHAIN(test_proc_enum_self, test_proc_find_by_name, test_proc_open_by_id,
-               test_proc_getinfo_byid, test_proc_exitcode_foreign);
+    TEST_CHAIN(test_proc_enum_self, test_proc_find_by_name, test_proc_find_fullpath,
+               test_proc_open_by_id, test_proc_getinfo_byid, test_proc_exitcode_foreign);
 }
 
 int test_proc_grp_notify(void)
@@ -1708,6 +1762,7 @@ testfunc proctest_funcs[] = {
     { "env_caseinsens", test_proc_env_caseinsens },
     { "enum_self",      test_proc_enum_self      },
     { "find_by_name",   test_proc_find_by_name   },
+    { "find_fullpath",  test_proc_find_fullpath  },
     { "open_by_id",     test_proc_open_by_id     },
     { "getinfo_byid",   test_proc_getinfo_byid   },
     { "exitcode_foreign", test_proc_exitcode_foreign },

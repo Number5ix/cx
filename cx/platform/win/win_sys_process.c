@@ -69,7 +69,43 @@ HANDLE _procWinOpenHandle(ProcessID pid)
     return OpenProcess(PROCESS_QUERY_INFORMATION | SYNCHRONIZE, FALSE, (DWORD)pid);
 }
 
-// Best-effort image path for an open handle.
+static void procPathOut(string* out, const wchar_t* buf, DWORD len)
+{
+    strFromUTF16(out, buf, len);
+    pathFromPlatform(out, *out);
+    pathNormalize(out);
+}
+
+// GetProcessImageFileName returns an NT device path (\Device\HarddiskVolume3\...). Try to
+// convert it to something usable.
+static bool procDevicePathOut(string* out, const wchar_t* buf, DWORD len)
+{
+    DWORD drives = GetLogicalDrives();
+    wchar_t drive[3] = L"A:";
+    wchar_t dev[MAX_PATH];
+    wchar_t path[1024];
+
+    for (int i = 0; i < 26; i++) {
+        if (!(drives & (1u << i)))
+            continue;
+        drive[0] = (wchar_t)(L'A' + i);
+        if (!QueryDosDeviceW(drive, dev, ARRAYSIZE(dev)))
+            continue;
+
+        size_t devlen = wcslen(dev);
+        if (devlen < len && buf[devlen] == L'\\' && wcsncmp(buf, dev, devlen) == 0 &&
+            2 + (len - devlen) < ARRAYSIZE(path)) {
+            path[0] = drive[0];
+            path[1] = L':';
+            memcpy(path + 2, buf + devlen, (len - devlen) * sizeof(wchar_t));
+            procPathOut(out, path, (DWORD)(2 + len - devlen));
+            return true;
+        }
+    }
+    return false;
+}
+
+// Best-effort image path for an open handle, as a cx path.
 static bool procPathFromHandle(string* out, HANDLE h)
 {
     lazyInit(&procApiInitState, procApiInit, NULL);
@@ -78,24 +114,22 @@ static bool procPathFromHandle(string* out, HANDLE h)
     DWORD len = ARRAYSIZE(buf);
 
     if (fnQueryFullProcessImageNameW && fnQueryFullProcessImageNameW(h, 0, buf, &len) && len > 0) {
-        strFromUTF16(out, buf, len);
+        procPathOut(out, buf, len);
         return true;
     }
 
     if (fnGetModuleFileNameExW) {
         len = fnGetModuleFileNameExW(h, NULL, buf, ARRAYSIZE(buf));
         if (len > 0) {
-            strFromUTF16(out, buf, len);
+            procPathOut(out, buf, len);
             return true;
         }
     }
 
     if (fnGetProcessImageFileNameW) {
         len = fnGetProcessImageFileNameW(h, buf, ARRAYSIZE(buf));
-        if (len > 0) {
-            strFromUTF16(out, buf, len);
+        if (len > 0 && procDevicePathOut(out, buf, len))
             return true;
-        }
     }
 
     return false;
