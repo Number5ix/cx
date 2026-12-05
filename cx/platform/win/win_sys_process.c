@@ -692,6 +692,19 @@ bool _procPlatformTerminate(Process* proc, bool force)
     if (TerminateProcess(wproc->h, force ? 1 : 0))
         return true;
 
+    // A handle from procOpen has only the rights to query and wait. Ask for the right to
+    // terminate only now, by pid: the open handle keeps the pid from being reused.
+    if (GetLastError() == ERROR_ACCESS_DENIED && !wproc->ischild) {
+        HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, (DWORD)wproc->pid);
+        if (h) {
+            BOOL ok = TerminateProcess(h, force ? 1 : 0);
+            if (!ok)
+                winMapLastError();
+            CloseHandle(h);
+            return ok;
+        }
+    }
+
     return winMapLastError();
 }
 

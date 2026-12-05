@@ -1135,6 +1135,39 @@ static int test_proc_terminate(void)
     return ret;
 }
 
+// A handle from procOpen can stop a process this one didn't launch.
+static int test_proc_terminate_opened(void)
+{
+    int ret          = 0;
+    sa_string noargs = saInitNone;
+
+    Process* lproc = launchSelf(_SL("child_sleep"), noargs, NULL);
+    if (!lproc)
+        TEST_FAIL(1, _SL("procLaunch failed, cxerr ${int}"), stvar(int32, cxerr));
+
+    int64 pid      = procID(lproc);
+    Process* oproc = procOpen(pid);
+
+    if (!oproc) {
+        TEST_FAILV(ret, 1, _SL("procOpen(${int}) failed, cxerr ${int}"), stvar(int64, pid),
+                   stvar(int32, cxerr));
+    } else {
+        if (!procTerminate(oproc, true))
+            TEST_FAILV(ret, 1, _SL("procTerminate failed for opened pid ${int}, cxerr ${int}"),
+                       stvar(int64, pid), stvar(int32, cxerr));
+        if (!procWait(oproc, timeS(30)))
+            TEST_FAILV(ret, 1, _SL("opened pid ${int} never finished after procTerminate"),
+                       stvar(int64, pid));
+    }
+
+    // Whatever happened above, don't leave the 5s child behind.
+    procTerminate(lproc, true);
+    procWait(lproc, timeS(30));
+    procRelease(&oproc);
+    procRelease(&lproc);
+    return ret;
+}
+
 // ---- exit notification -------------------------------------------------------------------
 
 // Exit callbacks run on the watcher thread, so what they record is shared state. A mutex keeps
@@ -1652,18 +1685,19 @@ int test_proc_grp_launch(void)
                test_proc_launch_cwd, test_proc_launch_stdionull, test_proc_launch_missing,
                test_proc_launch_stdiofile, test_proc_launch_stdiofile_bad,
                test_proc_launch_flagconflict, test_proc_launch_fdsweep, test_proc_wait_timeout,
-               test_proc_terminate);
+               test_proc_terminate, test_proc_terminate_opened);
 #elif defined(_PLATFORM_WIN)
     TEST_CHAIN(test_proc_launch_exit, test_proc_launch_poll, test_proc_launch_args, test_proc_launch_env,
                test_proc_launch_cwd, test_proc_launch_stdionull, test_proc_launch_missing,
                test_proc_launch_stdiofile, test_proc_launch_stdiofile_bad,
                test_proc_launch_flagconflict, test_proc_launch_newconsole,
-               test_proc_wait_timeout, test_proc_terminate);
+               test_proc_wait_timeout, test_proc_terminate, test_proc_terminate_opened);
 #else
     TEST_CHAIN(test_proc_launch_exit, test_proc_launch_poll, test_proc_launch_args, test_proc_launch_env,
                test_proc_launch_cwd, test_proc_launch_stdionull, test_proc_launch_missing,
                test_proc_launch_stdiofile, test_proc_launch_stdiofile_bad,
-               test_proc_launch_flagconflict, test_proc_wait_timeout, test_proc_terminate);
+               test_proc_launch_flagconflict, test_proc_wait_timeout, test_proc_terminate,
+               test_proc_terminate_opened);
 #endif
 }
 
@@ -1695,6 +1729,7 @@ testfunc proctest_funcs[] = {
 #endif
     { "wait_timeout",     test_proc_wait_timeout     },
     { "terminate",        test_proc_terminate        },
+    { "terminate_opened", test_proc_terminate_opened },
     { "child_exit42",     test_proc_child_exit42     },
     { "child_sleep",      test_proc_child_sleep      },
     { "child_sleep1",     test_proc_child_sleep1     },
