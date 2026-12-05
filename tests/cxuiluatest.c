@@ -59,6 +59,17 @@ static int answerBox(lua_State* L)
     return lua_pushboolean(L, cxuiTestAnswerMessageBox((int32)luaL_checkinteger(L, 1))), 1;
 }
 
+// raises, token = raised(window): the null backend's count of raises and the last token
+static int raised(lua_State* L)
+{
+    CxUiTestWindowInfo info;
+    if (!cxuiTestWindowInfo((CxUiWindow*)cxluaCheckObject(L, 1, &CxUiWindow_clsinfo), &info))
+        return luaL_error(L, "no null-backend window");
+    lua_pushinteger(L, info.raises);
+    lua_pushlstring(L, strC(info.activation), strLen(info.activation));
+    return 2;
+}
+
 static int answerColor(lua_State* L)
 {
     if (lua_isnil(L, 1))
@@ -219,12 +230,14 @@ LUA_TEST(lists)
 }
 
 // Popups from Lua: one that waits, ended by a timer; one that doesn't, ended later; a message box
-// with custom buttons.
+// with custom buttons; raising a window.
 LUA_TEST(modal)
 {
     lua_State* L = newState();
     lua_pushcfunction(L, answerBox);
     lua_setglobal(L, "answerbox");
+    lua_pushcfunction(L, raised);
+    lua_setglobal(L, "raised");
     bool ok = run(L, 
                      "owner = cxui.window{ title = 'Owner' } owner:show()\n"
                      "dlg = cxui.window{ cxui.label{ text = 'Wait' }, title = 'Popup' }\n"
@@ -241,6 +254,9 @@ LUA_TEST(modal)
                      "                           custom = { '&Install', '&Later' }, cancel = 2 }\n"
                      "assert(r == 2, 'the box returned ' .. tostring(r))\n"
                      "answering:stop()\n"
+                     "owner:raise() owner:raise('token-1')\n"
+                     "local n, token = raised(owner)\n"
+                     "assert(n == 2 and token == 'token-1', n .. ' raises, last token ' .. token)\n"
                      "dlg:destroy() owner:destroy()\n");
     closeState(L);
     if (!ok)

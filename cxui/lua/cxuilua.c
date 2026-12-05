@@ -1290,6 +1290,15 @@ static int mClose(lua_State* L)
     return 0;
 }
 
+// w:raise(token), token from cxuiHandOffActivation() in the copy the user started, or nil
+static int mRaise(lua_State* L)
+{
+    string s = 0;
+    cxuiWindowRaise(checkWindow(L, 1), lua_isnoneornil(L, 2) ? NULL : checkStr(L, 2, &s));
+    strDestroy(&s);
+    return 0;
+}
+
 static int mPopup(lua_State* L)
 {
     CxUiWindow* w = checkWindow(L, 1);
@@ -1419,6 +1428,7 @@ static const luaL_Reg windowMethods[] = {
     { "hide", mHide },
     { "realize", mRealize },
     { "close", mClose },
+    { "raise", mRaise },
     { "popup", mPopup },
     { "showmodal", mShowModal },
     { "endpopup", mEndPopup },
