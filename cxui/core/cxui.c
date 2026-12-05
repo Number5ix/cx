@@ -40,6 +40,25 @@ static SharedEvent* hostedEnded;
 
 static LazyInitState initState;
 
+static bool quitOnUIThread(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(cvars);
+    unused_noeval(args);
+    _cxuiNativeEnter();
+    cchainCall(&cxuiQuitRequestNotify, stvNone);
+    _cxuiNativeLeave();
+    return true;
+}
+
+// On the thread quit requests arrive on; does nothing while the UI isn't running
+static bool forwardQuitRequest(stvlist* cvars, stvlist* args)
+{
+    unused_noeval(cvars);
+    unused_noeval(args);
+    cxuiPost(closureCreate(quitOnUIThread, stvNone));
+    return true;
+}
+
 static void cxuiInitOnce(void* unused)
 {
     unused_noeval(unused);
@@ -47,6 +66,7 @@ static void cxuiInitOnce(void* unused)
     mutexInit(&startLock);
     mutexInit(&stateLock);
     _cxuiWidgetInit();
+    cchainAttach(&quitRequestNotify, forwardQuitRequest, stvNone);
 }
 
 static void cxuiInit(void)

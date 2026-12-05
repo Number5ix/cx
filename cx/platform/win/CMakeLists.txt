@@ -20,6 +20,7 @@ if(CX_PLATFORM_IS_WINDOWS)
         platform/win/win_sys_hostid.c
         platform/win/win_sys_process.c
         platform/win/win_sys_processobj.c
+        platform/win/win_sys_quit.c
         platform/win/win_sys_sysinfo.c
         platform/win/win_thread_thread.c
         platform/win/win_thread_threadobj.c

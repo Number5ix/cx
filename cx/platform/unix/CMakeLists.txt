@@ -15,6 +15,7 @@ if(CX_PLATFORM_IS_UNIX)
         platform/unix/unix_sys_hostid.c
         platform/unix/unix_sys_process.c
         platform/unix/unix_sys_processobj.c
+        platform/unix/unix_sys_quit.c
         platform/unix/unix_sys_sysinfo.c
         platform/unix/unix_thread_thread.c
         platform/unix/unix_thread_threadobj.c

@@ -6,6 +6,7 @@ set(SYS_SRCS
     sys/process.c
     sys/processobj.c
     sys/procwatch.c
+    sys/quit.c
     sys/sysinfo.c)
 set(SYS_INCLUDES
     sys/dynlib.h
@@ -16,6 +17,7 @@ set(SYS_INCLUDES
     sys/hostid_private.h
     sys/process.h
     sys/process_private.h
+    sys/quit.h
     sys/sysinfo.h
     sys/sysinfo_private.h)
 set(SYS_AUTOGEN

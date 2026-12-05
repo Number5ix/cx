@@ -74,6 +74,7 @@ create_test_sourcelist(testsrc
     proctest.c
     dynlibtest.c
     sysinfotest.c
+    quittest.c
     prqtest.c
     nettest.c
     ${tlstestsrc}
@@ -530,6 +531,7 @@ add_test(NAME "\"sysinfo: Machine Statistics\"" COMMAND test_runner sysinfotest 
 if(NOT CX_PLATFORM_IS_WASM)
 add_test(NAME "\"sysinfo: Process Statistics\"" COMMAND test_runner sysinfotest grp_proc)
 endif()
+add_test(NAME "\"quit: Quit Requests\"" COMMAND test_runner quittest grp)
 add_test(NAME "\"prqueue: Basic Pointer-Ring Queue\"" COMMAND test_runner prqtest basic)
 add_test(NAME "\"prqueue: Multithreaded Queue\"" COMMAND test_runner prqtest mt)
 add_test(NAME "\"prqueue: Queue Growth\"" COMMAND test_runner prqtest grow)

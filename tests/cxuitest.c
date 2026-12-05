@@ -17,6 +17,11 @@
 #include <math.h>
 #include <stdlib.h>
 
+#ifdef _PLATFORM_UNIX
+#include <signal.h>
+#include <unistd.h>
+#endif
+
 static const CxUiStartDesc nullStart = { .name = _S"Test UI", .flags = CXUI_Start_Null };
 
 // What a closure saw when it ran, for the test thread to check afterwards.
@@ -11726,6 +11731,46 @@ static int test_cxui_shutdownnotify(void)
     return 0;
 }
 
+// A caught quit request reaches cxuiQuitRequestNotify on the UI thread, and nothing while the UI
+// isn't running.
+static int test_cxui_quitrequest(void)
+{
+#ifdef _PLATFORM_UNIX
+    UiRunRecord rec;
+    uiRecordInit(&rec);
+    int ret = 0;
+    cchainAttach(&cxuiQuitRequestNotify, uiRecordRun, stvar(ptr, &rec));
+
+    if (!cxuiStart(&nullStart)) {
+        TEST_FAILV(ret, 1, _SL("cxuiStart failed"), stvNone);
+        goto out;
+    }
+    quitCatchRequests();
+    kill(getpid(), SIGTERM);
+    bool seen = eventWaitTimeout(&rec.done, timeS(5));
+    cxuiShutdown();
+    if (!seen || atomicLoad(int32, &rec.runs, Acquire) != 1 || !atomicLoad(bool, &rec.onUIThread, Acquire)) {
+        TEST_FAILV(ret, 2, _SL("raised ${int} times, on the UI thread: ${int}"),
+                   stvar(int32, atomicLoad(int32, &rec.runs, Acquire)),
+                   stvar(int32, atomicLoad(bool, &rec.onUIThread, Acquire)));
+        goto out;
+    }
+
+    quitCatchRequests();
+    kill(getpid(), SIGTERM);
+    if (eventWaitTimeout(&rec.done, timeMS(500)))
+        TEST_FAILV(ret, 3, _SL("raised while the UI wasn't running"), stvNone);
+
+out:
+    quitReleaseRequests();
+    cchainDetach(&cxuiQuitRequestNotify, uiRecordRun, 0);
+    eventDestroy(&rec.done);
+    return ret;
+#else
+    TEST_SKIP(_SL("console control events would reach ctest too"), stvNone);
+#endif
+}
+
 typedef struct ShutdownRec {
     atomic(int32) winNotified;
     atomic(int32) childNotified;
@@ -11813,7 +11858,7 @@ static int test_cxui_grp_desktop(void)
 {
     TEST_CHAIN(test_cxui_placement, test_cxui_placementclamp, test_cxui_fullscreen, test_cxui_windowlevel, test_cxui_monitors,
                test_cxui_monitorinfo, test_cxui_clipboard, test_cxui_doubleclick, test_cxui_keepawake,
-               test_cxui_shutdownnotify, test_cxui_shutdowndestroy);
+               test_cxui_shutdownnotify, test_cxui_shutdowndestroy, test_cxui_quitrequest);
 }
 
 testfunc cxuitest_funcs[] = {
@@ -12003,6 +12048,7 @@ testfunc cxuitest_funcs[] = {
     { "doubleclick", test_cxui_doubleclick },
     { "keepawake", test_cxui_keepawake },
     { "shutdownnotify", test_cxui_shutdownnotify },
+    { "quitrequest", test_cxui_quitrequest },
     { "shutdowndestroy", test_cxui_shutdowndestroy },
     { "grp_desktop", test_cxui_grp_desktop },
     { 0, 0 }

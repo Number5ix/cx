@@ -463,6 +463,7 @@ static const testspec tests[] = {
     { "sysinfo: Process I/O of another process", "sysinfotest", "procio_foreign" },
     { "sysinfo: Statistics of a finished process", "sysinfotest", "proc_exited" },
     { "sysinfo: Reported counters per platform", "sysinfotest", "validmask" },
+    { "quit: Quit requests", "quittest", "grp" },
 #endif
     { "prqueue: Basic Pointer-Ring Queue", "prqtest", "basic" },
     { "prqueue: Multithreaded Queue", "prqtest", "mt" },
@@ -1210,6 +1211,7 @@ static const testspec tests[] = {
     { "cxui: Double-Click Time", "cxuitest", "doubleclick" },
     { "cxui: Keeping The Display Awake", "cxuitest", "keepawake" },
     { "cxui: Shutdown Notify", "cxuitest", "shutdownnotify" },
+    { "cxui: Quit Request", "cxuitest", "quitrequest" },
     { "cxui: Shutdown Destroys Windows", "cxuitest", "shutdowndestroy" },
     { "cxui: Draw Pixels: Shapes", "cxuidrawtest", "pshapes" },
     { "cxui: Draw Pixels: Clipping", "cxuidrawtest", "pclip" },

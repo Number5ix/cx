@@ -23,8 +23,11 @@ CX_C_BEGIN
 
 /// Called when the user asks to quit the program from outside its windows
 ///
-/// Raised on the UI thread, with no arguments, for Quit in the macOS Dock; other platforms don't
-/// have one. The program isn't ended: it decides what to do. Attach with cchainAttach().
+/// Raised on the UI thread, with no arguments, for Quit in the macOS Dock and application menu,
+/// and for the requests #quitRequestNotify reports once the program has called
+/// quitCatchRequests() (Ctrl+C in the terminal it was started from, SIGTERM, and so on; see
+/// cx/sys/quit.h). The program isn't ended: it decides what to do. A program attached to both
+/// chains hears of such a request twice. Attach with cchainAttach().
 extern cchain cxuiQuitRequestNotify;
 
 /// Called when the UI is about to stop
