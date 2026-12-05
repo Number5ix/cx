@@ -2417,6 +2417,26 @@ static int test_cxui_headless(void)
 #endif
 }
 
+// The activation token a desktop starts a program with is handed off, though GTK takes it out of
+// the environment as it loads. ctest starts it with DESKTOP_STARTUP_ID and the value expected in
+// CXTEST_HANDOFF.
+static int test_cxui_handoff(void)
+{
+#if defined(_PLATFORM_UNIX) && !defined(_PLATFORM_MACOS)
+    string expect = 0, token = 0;
+    if (!envGet(&expect, _SL("CXTEST_HANDOFF")) || strEmpty(expect))
+        TEST_SKIP(_SL("started without a token to hand off"), stvNone);
+    bool ok = cxuiHandOffActivation(&token) && strEq(token, expect);
+    if (!ok)
+        TEST_FAIL(1, _SL("handed off '${string}', expected '${string}'"), stvar(string, token), stvar(string, expect));
+    strDestroy(&expect);
+    strDestroy(&token);
+    return 0;
+#else
+    TEST_SKIP(_SL("only Linux has a token in the environment"), stvNone);
+#endif
+}
+
 typedef struct FamilySeen {
     bool mainEnabled, toolEnabled, otherEnabled;
 } FamilySeen;
@@ -11798,6 +11818,7 @@ static int test_cxui_grp_desktop(void)
 
 testfunc cxuitest_funcs[] = {
     { "startstop", test_cxui_startstop },
+    { "handoff", test_cxui_handoff },
     { "startcount", test_cxui_startcount },
     { "startonui", test_cxui_startonui },
     { "post", test_cxui_post },

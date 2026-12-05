@@ -759,6 +759,9 @@ if(CX_UI)
     add_test(NAME "\"cxui: Headless\"" COMMAND test_runner cxuitest headless)
     set_tests_properties("\"cxui: Headless\"" PROPERTIES SKIP_RETURN_CODE 77
                          ENVIRONMENT "DISPLAY=;WAYLAND_DISPLAY=;CXUI_BACKEND=")
+    add_test(NAME "\"cxui: Activation Hand-off\"" COMMAND test_runner cxuitest handoff)
+    set_tests_properties("\"cxui: Activation Hand-off\"" PROPERTIES SKIP_RETURN_CODE 77
+                         ENVIRONMENT "XDG_ACTIVATION_TOKEN=;DESKTOP_STARTUP_ID=cxtest-handoff_TIME42;CXTEST_HANDOFF=cxtest-handoff_TIME42")
     add_test(NAME "\"cxui: Canvases\"" COMMAND test_runner cxuitest grp_canvas)
     add_test(NAME "\"cxui: Canvas Input\"" COMMAND test_runner cxuitest grp_input)
     add_test(NAME "\"cxui: Layout\"" COMMAND test_runner cxuitest grp_layout)

@@ -1093,6 +1093,7 @@ static const testspec tests[] = {
     { "cxui: Window Owner", "cxuitest", "windowowner" },
     { "cxui: Window Near", "cxuitest", "windownear" },
     { "cxui: Headless", "cxuitest", "headless" },
+    { "cxui: Activation Hand-off", "cxuitest", "handoff" },
     { "cxui: Shutdown During Modals", "cxuitest", "modalshutdown" },
     { "cxui: Canvas Painting", "cxuitest", "canvasbasic" },
     { "cxui: Canvas Draw Operations", "cxuitest", "canvasdraw" },

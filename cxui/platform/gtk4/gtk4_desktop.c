@@ -511,10 +511,46 @@ void _cxuiGtk4ClipboardStore(void)
 
 // ---- activation ----
 
+// A variable as the process was started with it. GTK's library constructor takes both activation
+// variables out of the environment before main runs; on Linux the starting environment is still
+// in /proc/self/environ.
+static bool startEnvGet(string* out, strref name)
+{
+    if (envGet(out, name) && !strEmpty(*out))
+        return true;
+    strClear(out);
+#ifdef _PLATFORM_LINUX
+    FSFile* f = fsOpen(_SL("/proc/self/environ"), FS_Read);
+    if (!f)
+        return false;
+    size_t cap = 16384, len = 0, n = 0;
+    char* blk  = xaAlloc(cap);
+    while (fsRead(f, blk + len, cap - len, &n) && n > 0) {
+        len += n;
+        if (len == cap) {
+            cap *= 2;
+            xaResize(&blk, cap);
+        }
+    }
+    fileClose(&f);
+
+    // NUL-separated name=value entries
+    size_t nlen = strLen(name);
+    for (size_t i = 0; i < len;) {
+        size_t elen = strnlen(blk + i, len - i);
+        if (elen > nlen && blk[i + nlen] == '=' && memcmp(blk + i, strC(name), nlen) == 0) {
+            strFromBytes(out, blk + i + nlen + 1, (uint32)(elen - nlen - 1));
+            break;
+        }
+        i += elen + 1;
+    }
+    xaFree(blk);
+#endif
+    return !strEmpty(*out);
+}
+
 _Use_decl_annotations_
 bool cxuiHandOffActivation(string* token)
 {
-    if (envGet(token, _SL("XDG_ACTIVATION_TOKEN")) && !strEmpty(*token))
-        return true;
-    return envGet(token, _SL("DESKTOP_STARTUP_ID")) && !strEmpty(*token);
+    return startEnvGet(token, _SL("XDG_ACTIVATION_TOKEN")) || startEnvGet(token, _SL("DESKTOP_STARTUP_ID"));
 }
