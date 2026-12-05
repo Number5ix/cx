@@ -11731,11 +11731,21 @@ static int test_cxui_shutdownnotify(void)
     return 0;
 }
 
+// Ctrl+C and the like would reach ctest too on Windows, so there the request is raised directly.
+static void uiRaiseQuit(void)
+{
+#ifdef _PLATFORM_UNIX
+    quitCatchRequests();
+    kill(getpid(), SIGTERM);
+#else
+    cchainCall(&quitRequestNotify, stvar(int32, QUIT_Terminate));
+#endif
+}
+
 // A caught quit request reaches cxuiQuitRequestNotify on the UI thread, and nothing while the UI
 // isn't running.
 static int test_cxui_quitrequest(void)
 {
-#ifdef _PLATFORM_UNIX
     UiRunRecord rec;
     uiRecordInit(&rec);
     int ret = 0;
@@ -11745,8 +11755,7 @@ static int test_cxui_quitrequest(void)
         TEST_FAILV(ret, 1, _SL("cxuiStart failed"), stvNone);
         goto out;
     }
-    quitCatchRequests();
-    kill(getpid(), SIGTERM);
+    uiRaiseQuit();
     bool seen = eventWaitTimeout(&rec.done, timeS(5));
     cxuiShutdown();
     if (!seen || atomicLoad(int32, &rec.runs, Acquire) != 1 || !atomicLoad(bool, &rec.onUIThread, Acquire)) {
@@ -11756,8 +11765,7 @@ static int test_cxui_quitrequest(void)
         goto out;
     }
 
-    quitCatchRequests();
-    kill(getpid(), SIGTERM);
+    uiRaiseQuit();
     if (eventWaitTimeout(&rec.done, timeMS(500)))
         TEST_FAILV(ret, 3, _SL("raised while the UI wasn't running"), stvNone);
 
@@ -11766,9 +11774,6 @@ out:
     cchainDetach(&cxuiQuitRequestNotify, uiRecordRun, 0);
     eventDestroy(&rec.done);
     return ret;
-#else
-    TEST_SKIP(_SL("console control events would reach ctest too"), stvNone);
-#endif
 }
 
 typedef struct ShutdownRec {
