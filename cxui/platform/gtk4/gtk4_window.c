@@ -51,6 +51,17 @@ static bool systemKnown;
 static bool systemDark;
 static bool writing;   // cxui is changing the setting itself
 
+// Dark themes say so in their names, in any case and position ("Adwaita-dark", "Mint-Y-Dark-Aqua",
+// "Adwaita:dark" in GTK_THEME): a word starting with "dark"
+static bool themeNameDark(const char* name)
+{
+    for (const char* p = name; p && *p; p++) {
+        if ((p == name || strchr("-_:. ", p[-1])) && g_ascii_strncasecmp(p, "dark", 4) == 0)
+            return true;
+    }
+    return false;
+}
+
 static bool gtk4ReadSystemDark(void)
 {
     GtkSettings* s = gtk_settings_get_default();
@@ -63,7 +74,9 @@ static bool gtk4ReadSystemDark(void)
     gboolean preferDark = FALSE;
     char* theme         = NULL;
     g_object_get(s, "gtk-application-prefer-dark-theme", &preferDark, "gtk-theme-name", &theme, NULL);
-    bool dark = preferDark || (theme && g_str_has_suffix(theme, "-dark"));
+    // GTK loads GTK_THEME in place of the setting
+    const char* env = g_getenv("GTK_THEME");
+    bool dark       = preferDark || themeNameDark(env && *env ? env : theme);
     g_free(theme);
     return dark;
 }
