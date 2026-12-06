@@ -220,7 +220,7 @@ static bool matchParentMacro(strref ln)
             strscTryChar(&sc, ' ');
         scanIdent(&sc, NULL);
         strscChar(&sc, '(');
-        if (sc.ok && sc.pos < strLen(ln) && strGetChar(ln, -1) == ')')
+        if (sc.ok && !strscDone(&sc) && strGetChar(ln, -1) == ')')
             return strscFinish(&sc);
         strscRewind(&sc, mark);
     }

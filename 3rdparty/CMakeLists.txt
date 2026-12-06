@@ -28,6 +28,12 @@ add_subdirectory(mimalloc)
 get_target_property(mi_obj_defines mimalloc-obj COMPILE_DEFINITIONS)
 list(FILTER mi_obj_defines EXCLUDE REGEX "^MI_(DEBUG|SECURE)=[0-9]+$")
 set_property(TARGET mimalloc-obj PROPERTY COMPILE_DEFINITIONS "${mi_obj_defines}")
+if(EMSCRIPTEN)
+    # cx gives wasm a fixed heap (-sINITIAL_MEMORY); growing it with -pthread is a link warning.
+    get_target_property(mi_obj_links mimalloc-obj INTERFACE_LINK_LIBRARIES)
+    list(FILTER mi_obj_links EXCLUDE REGEX "ALLOW_MEMORY_GROWTH")
+    set_property(TARGET mimalloc-obj PROPERTY INTERFACE_LINK_LIBRARIES "${mi_obj_links}")
+endif()
 if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
     # GCC can't see that an invalid heap handle never reaches the profiler's atomic load.
     set_source_files_properties(mimalloc/src/profile/sample-profile.c TARGET_DIRECTORY mimalloc-obj
