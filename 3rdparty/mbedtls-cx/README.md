@@ -1,7 +1,7 @@
 # Vendoring Mbed TLS into cx
 
-`3rdparty/mbedtls` is a vendored, patched copy of Mbed TLS **4.2.0**, which bundles
-TF-PSA-Crypto **1.2.0** under `tf-psa-crypto/`. This directory holds the tooling that
+`3rdparty/mbedtls` is a vendored, patched copy of Mbed TLS **4.3.0**, which bundles
+TF-PSA-Crypto **1.3.0** under `tf-psa-crypto/`. This directory holds the tooling that
 produces that tree and the record of every change cx makes to it.
 
 | File | What it is |
@@ -64,11 +64,11 @@ It must print nothing.
 certificates and formal-verification proofs, and then removes any directory left empty.
 Both `vendor.sh` and `refresh.sh` apply the identical prune, or `refresh.sh` would record
 all of it as deletions inside `cx-local.patch`. If you change `PRUNE_DIRS`, re-run
-`refresh.sh` and check the patch still names only the nine files listed below.
+`refresh.sh` and check the patch still names only the eight files listed below.
 
 ## The patch series
 
-Five groups, nine files. `cx-local.patch` is the authoritative form; this is the map.
+Four groups, eight files. `cx-local.patch` is the authoritative form; this is the map.
 
 ### A. CMake compatibility — `CMakeLists.txt`, `tf-psa-crypto/CMakeLists.txt`
 
@@ -157,24 +157,13 @@ to the PTHREAD and ALT ones. Note that this file, not the generated
   around the `#pragma comment(lib, "ws2_32.lib")` / `<winsock2.h>` block, so MSVC takes
   mbedTLS's software `inet_pton()` fallback. Unchanged one-liner from the 3.6.7 patch.
 
-### E. Upstream bug fix — `tf-psa-crypto/extras/pkparse.c`
-
-RSA private keys in PKCS#8 (`-----BEGIN PRIVATE KEY-----`, what OpenSSL 3 writes by default)
-parse into a `mbedtls_pk_context` whose `pub_raw` is left empty:
-`mbedtls_pk_parse_key_pkcs8_unencrypted_der()` calls `mbedtls_pk_rsa_set_key()` and then, unlike
-every sibling path in the file, never calls `mbedtls_pk_set_pubkey_from_prv()`. The PKCS#1 paths
-do, the SEC1 and RFC 8410 EC paths do, and this one does not — so the bug is RSA-and-PKCS#8 only.
-
-Anything that reads the public half of such a context then fails: `mbedtls_pk_check_pair()`
-returns `PSA_ERROR_INVALID_ARGUMENT` on a `pub_raw_len` of zero, `mbedtls_pk_import_into_psa()`
-imports a zero-length RSA public key, and RSA-PSS verification does the same. cxtls hits the
-first of those in `TlsCreds`, which proves the certificate and key match at load time, so an
-RSA server certificate simply refuses to load.
-
-The patch adds the missing call. Report it upstream and drop the hunk once a release carries
-the fix; `tests/tlstest.c keyformats` is the regression test and covers both encodings.
-
 ### Retired
+
+**The `pkparse.c` patch (group E) is gone.** RSA private keys in PKCS#8 parsed without their
+public half (`mbedtls_pk_parse_key_pkcs8_unencrypted_der()` never called
+`mbedtls_pk_set_pubkey_from_prv()`), so cxtls refused RSA server certificates whose key OpenSSL 3
+had written. TF-PSA-Crypto 1.3.0 (Mbed TLS 4.3.0) makes the same call itself. `tests/tlstest.c
+keyformats` still covers both encodings, so a regression shows up there.
 
 **The `entropy_poll.c` patch is gone.** 3.6.7 needed a hand-written `CryptGenRandom` branch
 because `MBEDTLS_NO_PLATFORM_ENTROPY` left no way to supply entropy. 4.x has a supported
@@ -236,7 +225,8 @@ After an upgrade, in rough order of how much they catch:
    `$<TARGET_OBJECTS>` after a target rename.
 3. **Hooks actually wired**, which compiling alone does not prove:
    - `nm -u <any mbedtls .o> | grep -E ' (calloc|malloc|free)$'` finds nothing, and
-     `psa_crypto.c.o` has undefined `xa_calloc` / `xa_free`.
+     the objects reference `_xaAlloc` / `xaFree` (what the inline `xa_calloc` / `xa_free`
+     compile to).
    - `nm -u .../platform.dir/threading.c.o` shows `_mutexInit`, `mutexTryAcquireTimeout`,
      `mutexRelease`, `_cvarInit` … and no `pthread_mutex_*` anywhere in the tree.
    - `mbedtls_platform_get_entropy` is defined only by `cxtls_entropy.c.o`.
