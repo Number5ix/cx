@@ -189,15 +189,14 @@ FSPathStat fsStat(strref path, FSStat* fsstat)
         fsstat->size     = sb.st_size;
         fsstat->accessed = timeFromAbsTimespec(&sb.st_atim);
 
-        // unix ctime is inode change time, which is sometimes newer than mtime if the
-        // metadata is touched
-        fsstat->modified = max(timeFromAbsTimespec(&sb.st_mtim), timeFromAbsTimespec(&sb.st_ctim));
+        fsstat->modified = timeFromAbsTimespec(&sb.st_mtim);
 
 #ifdef _PLATFORM_FBSD
         fsstat->created = timeFromAbsTimespec(&sb.st_birthtim);
 #else
-        // Linux has no file creation timestamp
-        fsstat->created = fsstat->modified;
+        // No birth time here. The inode change time is when the file was put in place, which
+        // is what a creation time is for; mtime can be later only if it was changed directly.
+        fsstat->created = max(fsstat->modified, timeFromAbsTimespec(&sb.st_ctim));
 #endif
     }
     if (S_ISDIR(sb.st_mode))

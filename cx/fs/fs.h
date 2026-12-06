@@ -102,8 +102,9 @@ typedef enum FSPathStatEnum {
 /// All timestamps are in CX time format (microseconds since epoch).
 typedef struct FSStat {
     uint64 size;      ///< Size in bytes (0 for directories)
-    int64 created;    ///< Creation time (birth time)
-    int64 modified;   ///< Last modification time
+    int64 created;    ///< Creation time (birth time); on Linux, which has none, the later of
+                      ///< the modified and inode change times
+    int64 modified;   ///< Last modification time of the contents
     int64 accessed;   ///< Last access time
 } FSStat;
 

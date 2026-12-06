@@ -397,14 +397,13 @@ static int test_fs_ops()
     checkFsStat(&ret, renamed, FS_File);
     checkFsStat(&ret, file1, FS_Nonexistent);
 
-    // fsSetTimes, verified via a following fsStat. Set a time in the future, rounded to the
-    // second: fsStat reports max(mtime, ctime) (see unix_fs_fs.c), and setting times always
-    // bumps ctime to "now" as a side effect, so a modified time in the past would be masked by
-    // that same call's own ctime bump. A couple of seconds of slack allows for filesystems that
-    // don't store full microsecond precision.
+    // fsSetTimes, verified via a following fsStat. A time in the past, rounded to the second, as a
+    // download stamped with the server's time has: setting times also bumps the inode change time
+    // to "now" on Unix, which must not show through. A couple of seconds of slack allows for
+    // filesystems that don't store full microsecond precision.
     {
         FSStat stat = { 0 };
-        int64 want  = (clockWall() + timeS(3600)) / timeS(1) * timeS(1);
+        int64 want  = (clockWall() - timeS(86400)) / timeS(1) * timeS(1);
         if (!fsSetTimes(renamed, want, want))
             TEST_FAILV(ret, 1, _SL("fsSetTimes('${string}') failed"), stvar(strref, renamed));
         fsStat(renamed, &stat);
