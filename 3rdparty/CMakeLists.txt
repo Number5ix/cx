@@ -10,7 +10,6 @@ set(MI_OVERRIDE          OFF CACHE INTERNAL "Override the standard malloc interf
 set(MI_OSX_INTERPOSE     OFF CACHE INTERNAL "Use interpose to override standard malloc on macOS" FORCE)
 set(MI_OSX_ZONE          OFF CACHE INTERNAL "Use malloc zone to override standard malloc on macOS" FORCE)
 set(MI_WIN_REDIRECT      OFF CACHE INTERNAL "Use redirection module ('mimalloc-redirect') on Windows if compiling mimalloc as a DLL" FORCE)
-set(MI_WIN_USE_FIXED_TLS OFF CACHE INTERNAL "Use a fixed TLS slot on Windows to avoid extra tests in the malloc fast path" FORCE)
 set(MI_BUILD_SHARED      OFF CACHE INTERNAL "Build shared library" FORCE)
 set(MI_BUILD_STATIC      OFF CACHE INTERNAL "Build static library" FORCE)
 set(MI_BUILD_OBJECT      ON  CACHE INTERNAL "Build object library" FORCE)
@@ -24,7 +23,19 @@ if(DIAGNOSTIC)
     set(MI_GUARDED       ON  CACHE INTERNAL "Build with guard pages behind certain object allocations (implies MI_NO_PADDING=ON)" FORCE)
 endif()
 add_subdirectory(mimalloc)
+# mimalloc picks its own MI_DEBUG and MI_SECURE from the build type and cache (an MI_SECURE of
+# OFF left in the cache by mimalloc 3.5 becomes an explicit MI_SECURE=0); cx's, below, replace them.
+get_target_property(mi_obj_defines mimalloc-obj COMPILE_DEFINITIONS)
+list(FILTER mi_obj_defines EXCLUDE REGEX "^MI_(DEBUG|SECURE)=[0-9]+$")
+set_property(TARGET mimalloc-obj PROPERTY COMPILE_DEFINITIONS "${mi_obj_defines}")
+if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+    # GCC can't see that an invalid heap handle never reaches the profiler's atomic load.
+    set_source_files_properties(mimalloc/src/profile/sample-profile.c TARGET_DIRECTORY mimalloc-obj
+        PROPERTIES COMPILE_OPTIONS -Wno-stringop-overflow)
+endif()
 target_compile_definitions(mimalloc-obj PRIVATE
+    # Without VirtualAlloc2 (Windows before 10) every aligned OS allocation warns.
+    MI_NO_ALIGN_FALLBACK_WARNING
     $<${isdebug}:MI_DEBUG=3>
     $<${isdev}:MI_DEBUG=2>
     $<${isrelease}:MI_DEBUG=0>

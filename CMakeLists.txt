@@ -116,6 +116,11 @@ if (CX_PLATFORM_IS_WINDOWS)
     option (CX_XP_COMPAT "Build with Windows XP compatibility" OFF)
 endif()
 
+# mimalloc needs Windows Vista or later and links bcrypt, which XP lacks.
+if(CX_XP_COMPAT AND CX_MIMALLOC)
+    message(FATAL_ERROR "CX_XP_COMPAT requires CX_MIMALLOC=OFF (mimalloc does not run on Windows XP).")
+endif()
+
 # cxui has no wasm backend, and on Linux and the BSDs it is on by default only where the GTK 4
 # development files are installed.
 set(CX_UI_DEFAULT OFF)

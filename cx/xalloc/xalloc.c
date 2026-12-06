@@ -43,10 +43,11 @@ static void _xaInit(void* data)
 #define _xa_sys_zalloc         mi_zalloc
 #define _xa_sys_malloc         mi_malloc
 
-#define _xa_sys_rezalloc_aligned mi_rezalloc_aligned
-#define _xa_sys_realloc_aligned  mi_realloc_aligned
-#define _xa_sys_rezalloc         mi_rezalloc
-#define _xa_sys_realloc          mi_realloc
+// The old size isn't tracked; SIZE_MAX zeroes from the old block's usable size.
+#define _xa_sys_rezalloc_aligned(p, sz, align) mi_rezalloc_aligned(p, SIZE_MAX, sz, align)
+#define _xa_sys_realloc_aligned                mi_realloc_aligned
+#define _xa_sys_rezalloc(p, sz)                mi_rezalloc(p, SIZE_MAX, sz)
+#define _xa_sys_realloc                        mi_realloc
 
 #define _xa_sys_free mi_free
 
