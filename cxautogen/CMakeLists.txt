@@ -97,6 +97,7 @@ set(CX_SRCS
     ../cx/string/strnum_int.c
     ../cx/string/strreplace.c
     ../cx/string/strrope.c
+    ../cx/string/strscan.c
     ../cx/string/strsplit.c
     ../cx/string/strsubstr.c
     ../cx/string/strtrim.c
@@ -140,7 +141,7 @@ if(NOT ${CMAKE_SYSTEM_NAME} MATCHES "Windows")
     target_compile_definitions(cxautogen PRIVATE _FILE_OFFSET_BITS=64)
 endif()
 
-target_link_libraries(cxautogen ${CMAKE_THREAD_LIBS_INIT} ${CMAKE_DL_LIBS} pcre2-8-object)
+target_link_libraries(cxautogen ${CMAKE_THREAD_LIBS_INIT} ${CMAKE_DL_LIBS})
 target_include_directories(cxautogen PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/cx SYSTEM PUBLIC ${CX_TOP_SOURCE_DIR} ${CX_TOP_SOURCE_DIR}/cx/include ${CX_TOP_BINARY_DIR})
 set_property(TARGET cxautogen PROPERTY FOLDER "utils")
 

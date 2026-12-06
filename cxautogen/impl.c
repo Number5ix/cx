@@ -2,9 +2,7 @@
 #include <cx/fs/file.h>
 #include <cx/string.h>
 #include "cxautogen.h"
-#define PCRE2_CODE_UNIT_WIDTH 8
 #include <cx/struct.h>
-#include <3rdparty/pcre2/pcre2.h>
 
 static const string autogenBegin = _S
     "// ==================== Auto-generated section begins ====================";
@@ -57,6 +55,176 @@ static bool strEqNoWS(strref s1, strref s2)
     }
 
     return false;   // unreachable
+}
+
+STR_CONST(kIdentChars, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_");
+STR_CONST(kLowerChars, "abcdefghijklmnopqrstuvwxyz");
+
+static bool scanIdent(strscan* sc, string* out)
+{
+    return strscWhile(sc, out, kIdentChars);
+}
+
+// Between a type and a name: whitespace then stars, or stars then whitespace, not both
+static bool scanTypeSep(strscan* sc)
+{
+    int32 start = sc->pos;
+    strscWS(sc);
+    bool lead = sc->pos > start;
+    while (strscTryChar(sc, '*'))
+        ;
+    int32 stars = sc->pos;
+    strscWS(sc);
+    if (lead == (sc->pos > stars))
+        strscFail(sc);
+    return sc->ok;
+}
+
+// Everything up to the next ';' or the end, which must be "(...)"
+static bool scanParams(strscan* sc)
+{
+    if (!strscChar(sc, '('))
+        return false;
+
+    int32 end = strFind(sc->s, sc->pos, _SL(";"));
+    if (end == -1)
+        end = strLen(sc->s);
+    if (end == sc->pos || strGetChar(sc->s, end - 1) != ')') {
+        strscFail(sc);
+        return false;
+    }
+    return strscSeek(sc, end);
+}
+
+// Balanced "(...)" within one line
+static bool scanParenGroup(strscan* sc)
+{
+    if (!strscChar(sc, '('))
+        return false;
+
+    for (int depth = 1; depth > 0;) {
+        int32 p = strFindAny(sc->s, sc->pos, _SL("()\n"));
+        if (p == -1 || strGetChar(sc->s, p) == '\n') {
+            strscFail(sc);
+            return false;
+        }
+        depth += (strGetChar(sc->s, p) == '(') ? 1 : -1;
+        strscSeek(sc, p + 1);
+    }
+    return true;
+}
+
+// A SAL annotation (_Name_ or _Name_(...)) and the whitespace after it
+static bool scanAnnotation(strscan* sc)
+{
+    if (strscPeekChar(sc) != '_' || !scanIdent(sc, NULL))
+        return false;
+
+    int32 off, len;
+    strscSpan(sc, &off, &len);
+    if (len < 2 || strGetChar(sc->s, off + len - 1) != '_') {
+        strscFail(sc);
+        return false;
+    }
+    if (strscPeekChar(sc) == '(')
+        scanParenGroup(sc);
+    return strscWS1(sc);
+}
+
+// A keyword, or with suffix one like _objfactory_guard, and the whitespace after it
+static bool scanKeyword(strscan* sc, strref kw, bool suffix)
+{
+    int32 mark = strscMark(sc);
+    strscLit(sc, kw);
+    if (suffix && strscTryChar(sc, '_'))
+        strscWhile(sc, NULL, kLowerChars);
+    if (strscWS1(sc))
+        return true;
+    strscRewind(sc, mark);
+    return false;
+}
+
+static bool scanFinish(strscan* sc)
+{
+    if (!strscDone(sc))
+        strscFail(sc);
+    return strscFinish(sc);
+}
+
+// A method definition or prototype: annotations, object keywords, return type, name,
+// parameters. isproto is set if it ends in ';'.
+static bool matchProto(strref ln, string* name, bool* isproto)
+{
+    strscan sc;
+    strscInit(&sc, ln);
+
+    for (;;) {
+        int32 mark = strscMark(&sc);
+        if (!scanAnnotation(&sc)) {
+            strscRewind(&sc, mark);
+            break;
+        }
+    }
+    scanKeyword(&sc, _SL("_objfactory"), true);
+    scanKeyword(&sc, _SL("_objinit"), true);
+    scanKeyword(&sc, _SL("_meta_inline"), false);
+    scanIdent(&sc, NULL);
+    scanTypeSep(&sc);
+    scanIdent(&sc, name);
+    scanParams(&sc);
+    *isproto = strscTryChar(&sc, ';');
+    return scanFinish(&sc);
+}
+
+// extern bool Base_m(...);   // parent
+static bool matchParentProto(strref ln)
+{
+    strscan sc;
+    strscInit(&sc, ln);
+
+    strscLit(&sc, _SL("extern "));
+    scanIdent(&sc, NULL);
+    scanTypeSep(&sc);
+    scanIdent(&sc, NULL);
+    scanParams(&sc);
+    strscChar(&sc, ';');
+    strscWS1(&sc);
+    strscLit(&sc, _SL("// parent"));
+    return scanFinish(&sc);
+}
+
+// #define parent_m(args) Base_m((Base*)(self), args), the call possibly after " \" and a
+// newline, or #undef parent_m
+static bool matchParentMacro(strref ln)
+{
+    strscan sc;
+    strscInit(&sc, ln);
+
+    if (!strscTry(&sc, _SL("#define ")))
+        strscLit(&sc, _SL("#undef "));
+    strscLit(&sc, _SL("parent_"));
+    scanIdent(&sc, NULL);
+    if (!sc.ok || strscDone(&sc))
+        return strscFinish(&sc);
+
+    if (strFind(ln, sc.pos, _SL(";")) != -1)
+        strscFail(&sc);
+    strscChar(&sc, '(');
+    // The macro's parameters end at whichever ')' is followed by the call
+    while (strscUntil(&sc, NULL, _SL(")"))) {
+        strscChar(&sc, ')');
+        int32 mark = strscMark(&sc);
+        if (strscTry(&sc, _SL(" \\")))
+            strscWS1(&sc);
+        else
+            strscTryChar(&sc, ' ');
+        scanIdent(&sc, NULL);
+        strscChar(&sc, '(');
+        if (sc.ok && sc.pos < strLen(ln) && strGetChar(ln, -1) == ')')
+            return strscFinish(&sc);
+        strscRewind(&sc, mark);
+    }
+    return strscFinish(&sc);
 }
 
 static void strAppendLine(string* str, strref ln)
@@ -1773,34 +1941,7 @@ bool writeImpl(string fname, string srcpath, string binpath, bool mixinimpl)
     htInit(&implidx, string, opaque(MethodPair), 16);
     hashtable structlcidx;
     htInit(&structlcidx, string, none, 16);
-    int err;
-    PCRE2_SIZE eoffset;
-    pcre2_code* reParentProto =
-        pcre2_compile((PCRE2_SPTR) "^extern [A-Za-z0-9_]+(?:\\s+\\**|\\**\\s+)([A-Za-z0-9_]+)"
-                                   "\\([^;]*\\);\\s+// parent$",
-                      PCRE2_ZERO_TERMINATED,
-                      0,
-                      &err,
-                      &eoffset,
-                      NULL);
-    pcre2_code* reParentMacro =
-        pcre2_compile((PCRE2_SPTR) "^#(?:define|undef) parent_[A-Za-z0-9_]+"
-                                   "(?:\\([^;]*\\)(?:(?: \\\\\\s+)?| )[A-Za-z0-9_]+\\([^;]*\\))?$",
-                      PCRE2_ZERO_TERMINATED,
-                      0,
-                      &err,
-                      &eoffset,
-                      NULL);
-    pcre2_code* reProto =
-        pcre2_compile((PCRE2_SPTR) "^(?:_.*_(?:\\(.*\\))?\\s+)*(?:_objfactory(?:_[a-z]+)?\\s+)?"
-                                   "(?:_objinit(?:_[a-z]+)?\\s+)?(?:_meta_inline\\s+)?[A-Za-z0-9_]+"
-                                   "(?:\\s+\\**|\\**\\s+)([A-Za-z0-9_]+)\\([^;]*\\)(;)?$",
-                      PCRE2_ZERO_TERMINATED,
-                      0,
-                      &err,
-                      &eoffset,
-                      NULL);
-    pcre2_match_data* match = pcre2_match_data_create_from_pattern(reProto, NULL);
+    string funcname = 0;
 
     for (int i = 0; i < saSize(classes); i++) {
         indexMethods(classes.a[i], &implidx);
@@ -1831,7 +1972,8 @@ bool writeImpl(string fname, string srcpath, string binpath, bool mixinimpl)
             inautogen = true;
         if (!inautogen) {
             wasempty     = false;
-            int nmatches = 0;
+            bool matched = false;
+            bool isproto = false;
 
             for (int nline = 0; nline < saSize(linebuf); nline++) {
                 if (nline > 0) {
@@ -1843,24 +1985,14 @@ bool writeImpl(string fname, string srcpath, string binpath, bool mixinimpl)
                     strAppendLine(&ln, linebuf.a[nline]);
                 }
                 // ignore parent prototypes and macros
-                nmatches =
-                    pcre2_match(reParentProto, (PCRE2_SPTR)strC(ln), strLen(ln), 0, 0, match, NULL);
-                if (nmatches >= 0) {
-                    strAppendLine(&olddecl, ln);
-                    deleteLines(&linebuf, nline);
-                    goto nextloop;
-                }
-                nmatches =
-                    pcre2_match(reParentMacro, (PCRE2_SPTR)strC(ln), strLen(ln), 0, 0, match, NULL);
-                if (nmatches >= 0) {
+                if (matchParentProto(ln) || matchParentMacro(ln)) {
                     strAppendLine(&olddecl, ln);
                     deleteLines(&linebuf, nline);
                     goto nextloop;
                 }
 
-                nmatches =
-                    pcre2_match(reProto, (PCRE2_SPTR)strC(ln), strLen(ln), 0, 0, match, NULL);
-                if (nmatches >= 0) {
+                matched = matchProto(ln, &funcname, &isproto);
+                if (matched) {
                     // actually remove lines beyond the first
                     strAppendLine(&olddecl, ln);
                     deleteLines(&linebuf, nline);
@@ -1871,15 +2003,12 @@ bool writeImpl(string fname, string srcpath, string binpath, bool mixinimpl)
                 if (strEmpty(linebuf.a[nline]) || strFind(linebuf.a[nline], 0, _S";") != -1)
                     break;
             }
-            if (nmatches >= 0) {
-                PCRE2_SIZE* ovector = pcre2_get_ovector_pointer(match);
-                string newdecl      = 0;
-                string funcname     = 0;
-                strSubStr(&funcname, ln, (int32)ovector[2], (int32)ovector[3]);
+            if (matched) {
+                string newdecl = 0;
                 MethodPair mp;
 
                 if (htFind(implidx, string, funcname, opaque, &mp)) {
-                    if (nmatches == 2) {
+                    if (!isproto) {
                         if (mp.m->isinit)
                             ininit = mp.c;
                         if (mp.m->isdestroy)
@@ -1892,7 +2021,7 @@ bool writeImpl(string fname, string srcpath, string binpath, bool mixinimpl)
                     StreamBuffer* ssbf = sbufStrCreatePush(&newdecl, 256);
                     if (!ssbf)
                         return false;
-                    writeMethodProto(ssbf, mp.c, mp.m, nmatches == 3, mixinimpl, false);
+                    writeMethodProto(ssbf, mp.c, mp.m, isproto, mixinimpl, false);
                     sbufFinish(&ssbf);
 
                     if (strEqNoWS(olddecl, newdecl)) {
@@ -1908,7 +2037,6 @@ bool writeImpl(string fname, string srcpath, string binpath, bool mixinimpl)
                     sbufPWriteLine(nbf, ln);
                 }
                 strDestroy(&newdecl);
-                strDestroy(&funcname);
             } else {
                 // revert back to a single line
                 strDup(&ln, linebuf.a[0]);
@@ -2034,8 +2162,7 @@ nextloop:
     fsDelete(cname);
     fsRename(newcname, cname);
 
-    pcre2_match_data_free(match);
-    pcre2_code_free(reProto);
+    strDestroy(&funcname);
     saDestroy(&linebuf);
     strDestroy(&ln);
     strDestroy(&olddecl);
