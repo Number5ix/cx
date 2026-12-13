@@ -17,8 +17,10 @@
 /// - Portability macros for inline, alignment, thread-local storage, etc.
 ///
 /// **Compiler Detection:**
-/// - `_COMPILER_MSVC` - Microsoft Visual C++
-/// - `_COMPILER_CLANG` - Clang/LLVM
+/// - `_COMPILER_MSVC` - Microsoft Visual C++, or a compiler that follows its language and ABI
+///   (clang-cl)
+/// - `_COMPILER_CLANG` - Clang/LLVM, clang-cl included: clang-cl defines both, so test
+///   `_COMPILER_MSVC` first where MSVC's intrinsics or ABI matter
 /// - `_COMPILER_GCC` - GNU GCC
 ///
 /// **Platform Detection:**
@@ -183,6 +185,9 @@
 #include <intrin.h>
 
 #define _COMPILER_MSVC 1
+#if defined(__clang__)
+#define _COMPILER_CLANG 1
+#endif
 
 // C11 thread local
 #define _Thread_local __declspec(thread)

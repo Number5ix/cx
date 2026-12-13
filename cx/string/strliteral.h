@@ -41,9 +41,9 @@
 /// **Inline expression macros** (`_SL`, `_SLU`, `_SLO` / `_SLL`, `_SLUL`, `_SLOL`):
 ///
 /// Drop-in replacements for `_S` that embed the length as a compile-time constant,
-/// eliminating the runtime `strlen()`. On GCC/Clang these expand to a static struct
-/// (STR_LEN8 or STR_LEN16). On MSVC they silently fall back to `_S` behavior
-/// (STR_LEN0); correctness is preserved, the length optimization is simply not applied.
+/// eliminating the runtime `strlen()`. On GCC and Clang (clang-cl too) these expand to a static
+/// struct (STR_LEN8 or STR_LEN16). On MSVC they silently fall back to `_S` behavior (STR_LEN0);
+/// correctness is preserved, the length optimization is simply not applied.
 /// Prefer these over `_S` on hot paths when targeting GCC/Clang.
 ///
 /// The short forms (`_SL`, `_SLU`, `_SLO`) enforce content < 200 bytes at compile
@@ -193,7 +193,7 @@
 
 // ---- Inline literal macros ----
 
-#if defined(_COMPILER_MSVC)
+#if defined(_COMPILER_MSVC) && !defined(_COMPILER_CLANG)
 // MSVC: no statement expressions; silently degrade to STR_LEN0, same as _S / _SU / _SO.
 #define _SL(s)   ((strref)("\xE0\xC1" s))
 #define _SLU(s)  ((strref)("\xA0\xC1" s))
@@ -203,7 +203,8 @@
 #define _SLOL(s) ((strref)("\x80\xC1" s))
 
 #else
-// GCC/Clang: statement expressions with file-scoped statics — no heap, no runtime strlen.
+// GCC/Clang (clang-cl included): statement expressions with file-scoped statics — no heap, no
+// runtime strlen.
 
 /// @def _SL(s)
 /// @brief Inline ASCII string literal with compile-time embedded length (STR_LEN8).
