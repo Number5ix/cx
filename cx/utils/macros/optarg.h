@@ -27,7 +27,7 @@
 ///   myFunc(x, 5);    // Expands to: _myFunc(x, 5)
 /// @endcode
 
-#if !defined(_MSC_VER)
+#if !defined(_MSC_VER) || defined(__clang__)
 #define opt_arg(...)                                                        \
     _opt_arg_dispatch_1(count_macro_args(dummy __VA_OPT__(, ) __VA_ARGS__), \
                         (dummy __VA_OPT__(, ) __VA_ARGS__))

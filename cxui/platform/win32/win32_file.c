@@ -254,7 +254,7 @@ static bool classicFolder(const CxUiFileDialogDesc* desc, HWND owner, string* ou
     if (chosen)
         strFromUTF16(out, (const uint16*)path, (int32)wcslen(path));
     if (id)
-        CoTaskMemFree(id);
+        CoTaskMemFree((LPVOID)id);
     xaFree(title);
     xaFree(dir);
     return chosen;

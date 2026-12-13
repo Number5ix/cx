@@ -317,9 +317,9 @@ static HWND createControl(Win32Control* c, LPCWSTR cls, DWORD style, DWORD exSty
         _cxuiWin32Comctl6End(cookie);
     if (!hwnd) {
         logFmt(Error, _SL("cxui couldn't create a ${string} (error ${uint})"),
-               stvar(strref, cls == WC_STATICW   ? _S"label"
-                             : cls == WC_BUTTONW ? _S"button"
-                             : cls == WC_TABCONTROLW ? _S"tab control"
+               stvar(strref, !wcscmp(cls, WC_STATICW)   ? _S"label"
+                             : !wcscmp(cls, WC_BUTTONW) ? _S"button"
+                             : !wcscmp(cls, WC_TABCONTROLW) ? _S"tab control"
                                                  : _S"list"),
                stvar(uint32, GetLastError()));
         return NULL;
@@ -993,7 +993,7 @@ CxUiPeer* _cxuiWin32TabsCreate(CxUiTabs* t, CxUiPeer* host)
     if (style & TCS_MULTILINE) {
         ULONG_PTR cookie;
         bool v6    = _cxuiWin32Comctl6Begin(&cookie);
-        c->measure = CreateWindowExW(0, WC_TABCONTROLW, L"", WS_CHILD | style & ~WS_TABSTOP, 0, 0, 0, 0, hwnd,
+        c->measure = CreateWindowExW(0, WC_TABCONTROLW, L"", WS_CHILD | (style & ~WS_TABSTOP), 0, 0, 0, 0, hwnd,
                                      NULL, GetModuleHandleW(NULL), NULL);
         if (v6)
             _cxuiWin32Comctl6End(cookie);

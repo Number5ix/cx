@@ -31,7 +31,7 @@ static wchar_t *crashhandler;
 static wchar_t *crashhandlercmdline;
 static char *processname;
 static wchar_t *processnamew;
-static char crashid[27];
+static uint8 crashid[27];
 
 #define ST_MAX_FRAMES 128
 static int stframes;
@@ -44,8 +44,7 @@ static HANDLE _ef_module;
 static DWORD _ef_temp;
 static DWORD _ef_temp2;
 static char _ef_numbuf[30];
-static int _ef_i, _ef_j;
-static char _ef_char;
+static int _ef_i;
 static STARTUPINFOW _ef_startup;
 static PROCESS_INFORMATION _ef_processinfo;
 static HWND _ef_debugwin;
@@ -98,6 +97,12 @@ static const char *_ef_prefix = "  ";
 #define WriteCustom(id, str) \
     WriteStr(_ef_prefix); \
     WriteStatic("\"" id "\": " str)
+
+// trick clang by hiding this in a function
+_no_inline static void dbgFault(void)
+{
+    *(volatile char*)(0) = 0;
+}
 
 _no_inline static LONG WINAPI dbgExceptionFilter(LPEXCEPTION_POINTERS info)
 {
@@ -497,7 +502,7 @@ static void dbgInvalidParameterHandler(const wchar_t *w_exp,
 
     stframes = dbgStackTrace(1, ST_MAX_FRAMES, stacktrace);
     __try {
-        *(char*)(0) = 0;
+        dbgFault();
     }
     __except (dbgExceptionFilter(GetExceptionInformation()))
     {
@@ -551,7 +556,7 @@ bool dbgCrashSetPath(strref path)
 
     // precompute filename we're going to use
     processname = xaAlloc((size_t)strLen(exename) + 1);
-    strCopyOut(exename, 0, processname, strLen(exename) + 1);
+    strCopyOut(exename, 0, (uint8*)processname, strLen(exename) + 1);
     processnamew = strToUTF16A(exename);
 
     strNConcat(&report, path, _S"\\", exename, _S"-", (string)crashid, _S".report");
@@ -598,9 +603,10 @@ _no_inline _no_return void dbgCrashNow(int skip)
 
     stframes = dbgStackTrace(skip + 1, ST_MAX_FRAMES, stacktrace);
     __try {
-        *(char*)(0) = 0;
+        dbgFault();
     }
     __except (dbgExceptionFilter(GetExceptionInformation()))
     {
     }
+    abort();
 }

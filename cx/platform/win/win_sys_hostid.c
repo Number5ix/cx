@@ -242,6 +242,6 @@ int32 hostIdPlatformInitFallback(Digest* shactx)
     char buf[MAX_COMPUTERNAME_LENGTH + 1];
     DWORD bufsz = sizeof(buf);
     GetComputerNameA(buf, &bufsz);
-    digestUpdate(shactx, buf, (uint32)cstrLen(buf));
+    digestUpdate(shactx, (uint8*)buf, (uint32)cstrLen(buf));
     return HID_SourceComputerName;
 }

@@ -44,7 +44,7 @@ static bool fsIsUNC(_In_opt_ strref path)
 {
     striter it;
     striBorrow(&it, path);
-    char ch;
+    uint8 ch;
 
     if (striChar(&it, &ch) && ch == '\\' && striChar(&it, &ch) && ch == '\\')
         return true;

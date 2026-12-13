@@ -8,10 +8,12 @@
 
 STR_CONST(kMainThreadName, "Main");
 
-extern int _cx_win_tls_cleanup;
-static int*
-    _cx_win_tls_cleanup_force_include = &_cx_win_tls_cleanup;   // force the linker to include the
-                                                                // TLS cleanup object file
+// force the linker to include the TLS cleanup object file
+#if defined(_M_IX86)
+#pragma comment(linker, "/INCLUDE:__cx_win_tls_cleanup")
+#else
+#pragma comment(linker, "/INCLUDE:_cx_win_tls_cleanup")
+#endif
 
 typedef HRESULT(WINAPI* SetThreadDescription_t)(HANDLE hThread, PCWSTR lpThreadDescription);
 static SetThreadDescription_t pSetThreadDescription;
