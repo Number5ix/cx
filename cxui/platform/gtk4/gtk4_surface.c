@@ -6,6 +6,9 @@
 #if defined(CXUI_GTK4_WAYLAND)
 #include <gdk/wayland/gdkwayland.h>
 #endif
+#if defined(CXUI_GTK4_WLVIEWPORT)
+#include "viewporter-client-protocol.h"
+#endif
 #if defined(CXUI_GTK4_X11)
 #include <gdk/x11/gdkx.h>
 #include <X11/extensions/shape.h>
@@ -19,6 +22,8 @@
 // Its position is parent state, applied when GTK next commits the toplevel; the view paints a
 // background, which makes GTK commit when the view moves. X11: a child window of the toplevel,
 // with no background (the server never clears it) and no input.
+// On Wayland the renderer's buffer is in the window's pixels at its scale, which may be
+// fractional: a viewport shows it at the view's logical size.
 struct Gtk4Surface {
     CxUiPeer* peer;
     GtkWidget* view;          // the canvas widget, which the peer holds
@@ -35,6 +40,9 @@ struct Gtk4Surface {
     struct wl_surface* wlSurf;
     struct wl_subsurface* wlSub;
 #endif
+#if defined(CXUI_GTK4_WLVIEWPORT)
+    struct wp_viewport* wlView;
+#endif
 #if defined(CXUI_GTK4_X11)
     Display* xDpy;
     Window xWin;
@@ -46,6 +54,9 @@ struct Gtk4Surface {
 // Bound once for the process, through a registry on a queue of its own, so binding never
 // dispatches GDK's events. GDK's display outlives every session.
 static struct wl_subcompositor* subcomp;
+#if defined(CXUI_GTK4_WLVIEWPORT)
+static struct wp_viewporter* viewporter;
+#endif
 static struct wl_display* subcompDpy;
 static struct wl_event_queue* subcompQueue;
 
@@ -55,6 +66,10 @@ static void regGlobal(void* data, struct wl_registry* reg, uint32_t name, const 
     unused_noeval(ver);
     if (strcmp(iface, wl_subcompositor_interface.name) == 0)
         subcomp = wl_registry_bind(reg, name, &wl_subcompositor_interface, 1);
+#if defined(CXUI_GTK4_WLVIEWPORT)
+    else if (strcmp(iface, wp_viewporter_interface.name) == 0)
+        viewporter = wl_registry_bind(reg, name, &wp_viewporter_interface, 1);
+#endif
 }
 
 static void regRemove(void* data, struct wl_registry* reg, uint32_t name)
@@ -112,6 +127,26 @@ static void viewAt(Gtk4Surface* s, int32* x, int32* y, int32* w, int32* h)
     *h = gtk_widget_get_height(s->view);
 }
 
+#if defined(CXUI_GTK4_WAYLAND)
+// The buffer's size on the toplevel: the view's with a viewport, else the integer scale's. Applied
+// by the subsurface's next commit.
+static void sizeWayland(Gtk4Surface* s, int32 w, int32 h, int32 scale)
+{
+#if defined(CXUI_GTK4_WLVIEWPORT)
+    if (s->wlView) {
+        wp_viewport_set_destination(s->wlView, max(w, 1), max(h, 1));
+        wl_surface_commit(s->wlSurf);
+        return;
+    }
+#else
+    unused_noeval(w);
+    unused_noeval(h);
+#endif
+    wl_surface_set_buffer_scale(s->wlSurf, scale);
+    wl_surface_commit(s->wlSurf);
+}
+#endif
+
 // After GTK's own layout and before it paints and commits the toplevel, so a new position goes
 // out with the commit of the content it belongs to.
 static void place(Gtk4Surface* s)
@@ -121,16 +156,14 @@ static void place(Gtk4Surface* s)
     int32 scale = gdk_surface_get_scale_factor(s->top);
     if (x == s->x && y == s->y && w == s->w && h == s->h && scale == s->scale)
         return;
-    s->x = x, s->y = y, s->w = w, s->h = h;
 #if defined(CXUI_GTK4_WAYLAND)
     if (s->wlSurf) {
         wl_subsurface_set_position(s->wlSub, x, y);
-        if (scale != s->scale) {
-            wl_surface_set_buffer_scale(s->wlSurf, scale);
-            wl_surface_commit(s->wlSurf);
-        }
+        if (w != s->w || h != s->h || scale != s->scale)
+            sizeWayland(s, w, h, scale);
     }
 #endif
+    s->x = x, s->y = y, s->w = w, s->h = h;
 #if defined(CXUI_GTK4_X11)
     if (s->xWin) {
         XMoveResizeWindow(s->xDpy, s->xWin, x * scale, y * scale, (unsigned)max(w * scale, 1), (unsigned)max(h * scale, 1));
@@ -175,8 +208,11 @@ static void make(Gtk4Surface* s)
         struct wl_region* none = wl_compositor_create_region(comp);
         wl_surface_set_input_region(s->wlSurf, none);
         wl_region_destroy(none);
-        wl_surface_set_buffer_scale(s->wlSurf, scale);
-        wl_surface_commit(s->wlSurf);
+#if defined(CXUI_GTK4_WLVIEWPORT)
+        if (viewporter)
+            s->wlView = wp_viewporter_get_viewport(viewporter, s->wlSurf);
+#endif
+        sizeWayland(s, w, h, scale);
         wl_display_flush(dpy);
     }
 #endif
@@ -292,6 +328,10 @@ void _cxuiGtk4SurfaceDestroy(Gtk4Surface* s)
         g_signal_handler_disconnect(s->clock, s->layout);
 #if defined(CXUI_GTK4_WAYLAND)
     if (s->wlSurf) {
+#if defined(CXUI_GTK4_WLVIEWPORT)
+        if (s->wlView)
+            wp_viewport_destroy(s->wlView);
+#endif
         wl_subsurface_destroy(s->wlSub);
         wl_surface_destroy(s->wlSurf);
         wl_display_flush(s->wlDpy);
@@ -353,9 +393,15 @@ bool _cxuiGtk4SurfaceTestInfo(Gtk4Surface* s, CxUiTestSurfaceInfo* out)
     double sx = 0, sy = 0;
     if (root && native && gtk_widget_compute_point(root, GTK_WIDGET(native), &GRAPHENE_POINT_INIT(0, 0), &r))
         gtk_native_get_surface_transform(native, &sx, &sy);
-    int32 scale = max(s->scale, 1);
+    // A viewported surface covers its logical size at the toplevel's fractional scale
+    double scale = max(s->scale, 1);
+#if defined(CXUI_GTK4_WLVIEWPORT)
+    if (s->wlView)
+        scale = gdk_surface_get_scale(s->top);
+#endif
     int32 ox    = (int32)floor((r.x + sx) * scale + 0.5), oy = (int32)floor((r.y + sy) * scale + 0.5);
-    out->bounds = (CxUiRect){ s->x * scale - ox, s->y * scale - oy, s->w * scale, s->h * scale };
+    out->bounds = (CxUiRect){ (int32)floor(s->x * scale + 0.5) - ox, (int32)floor(s->y * scale + 0.5) - oy,
+                              (int32)floor(s->w * scale + 0.5), (int32)floor(s->h * scale + 0.5) };
     out->shown  = s->shown;
 #if defined(CXUI_GTK4_X11)
     if (s->xWin) {
