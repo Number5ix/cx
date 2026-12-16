@@ -23,10 +23,9 @@ if(DIAGNOSTIC)
     set(MI_GUARDED       ON  CACHE INTERNAL "Build with guard pages behind certain object allocations (implies MI_NO_PADDING=ON)" FORCE)
 endif()
 add_subdirectory(mimalloc)
-# mimalloc picks its own MI_DEBUG and MI_SECURE from the build type and cache (an MI_SECURE of
-# OFF left in the cache by mimalloc 3.5 becomes an explicit MI_SECURE=0); cx's, below, replace them.
+# Remove mimalloc's built-in MI_SECURE nad MI_DEBUG definitions
 get_target_property(mi_obj_defines mimalloc-obj COMPILE_DEFINITIONS)
-list(FILTER mi_obj_defines EXCLUDE REGEX "^MI_(DEBUG|SECURE)=[0-9]+$")
+list(FILTER mi_obj_defines EXCLUDE REGEX "^MI_(DEBUG|SECURE)=[0-9]+$|^\\$<IF:\\$<CONFIG:Debug>,MI_DEBUG=|^NDEBUG=1>$")
 set_property(TARGET mimalloc-obj PROPERTY COMPILE_DEFINITIONS "${mi_obj_defines}")
 if(EMSCRIPTEN)
     # cx gives wasm a fixed heap (-sINITIAL_MEMORY); growing it with -pthread is a link warning.
