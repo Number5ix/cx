@@ -4,6 +4,9 @@
 #include <intrin.h>
 
 #if defined(_ARCH_ARM64)
+#if defined(__clang__)
+#include <arm_acle.h>   // __yield
+#endif
 #define _CPU_PAUSE         __yield()
 #define _CPU_PREFETCH(ptr) __prefetch((const void*)(ptr))
 #else

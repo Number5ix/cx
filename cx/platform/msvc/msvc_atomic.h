@@ -1,5 +1,14 @@
 #pragma once
 
+// cl knows the ARM64 intrinsics without a header; clang-cl declares __dmb in arm_acle.h, and the
+// barrier constants are in intrin.h
+#if defined(_M_ARM64)
+#include <intrin.h>
+#if defined(__clang__)
+#include <arm_acle.h>
+#endif
+#endif
+
 #if defined(_M_X64)
 #define CX_MemoryBarrier    __faststorefence
 #define CX_ReadWriteBarrier _ReadWriteBarrier
@@ -195,7 +204,15 @@ _meta_inline void _atomicFence(AtmoicMemoryOrder mo)
 // just the one access, which is what acquire and release ask for. A sequentially consistent
 // store also has to keep a later load from passing it, hence the full barrier after it. This
 // is how the C++ runtime implements std::atomic for ARM64.
-#if _MSC_VER >= 1940
+#if defined(__clang__)
+// clang-cl lacks __load_acquire and __stlr; but its own builtins work
+#define _CX_ARM64_LOAD_ACQUIRE(bits, p) \
+    __atomic_load_n((const volatile unsigned __int##bits*)(p), __ATOMIC_ACQUIRE)
+#define _CX_ARM64_STORE_RELEASE(bits, p, val) \
+    __atomic_store_n((volatile unsigned __int##bits*)(p),  \
+                     (unsigned __int##bits)(val),          \
+                     __ATOMIC_RELEASE)
+#elif _MSC_VER >= 1940
 #define _CX_ARM64_LOAD_ACQUIRE(bits, p) \
     __load_acquire##bits((const volatile unsigned __int##bits*)(p))
 #define _CX_ARM64_STORE_RELEASE(bits, p, val) \
