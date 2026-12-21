@@ -127,8 +127,8 @@ bool NetSocketPosix_bind(_In_ NetSocketPosix* self, const NetAddr* addr)
             return false;
     }
 
-    int one = 1;
-    setsockopt(self->fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    int reuse = !(self->exclusiveAddr && self->type == NST_Datagram);
+    setsockopt(self->fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
 
     struct sockaddr_storage so;
     int sosz = 0;

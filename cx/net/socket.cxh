@@ -133,6 +133,13 @@ abstract class NetSocket
     /// and corrupt the connection. Always false on readiness backends. Guarded by sendLock.
     bool sendPending;
 
+    /// @brief Refuse to bind an address another socket already holds; set before bind()
+    ///
+    /// By default bind() lets the OS reuse an address where it can: two datagram sockets may share
+    /// a port, and on Windows a second listener may take a port in use. Set this when a failed
+    /// bind is how the program finds a free port, or no other program may take the address over.
+    bool exclusiveAddr;
+
     // A completion backend's posted stream receive is (4 KB << recvScale) less 64 bytes. It grows
     // while receives come back full and drops to the smallest on the first that does not, so a
     // quiet connection holds only a small buffer. Unused on readiness backends.

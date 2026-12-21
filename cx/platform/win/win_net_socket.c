@@ -117,8 +117,13 @@ bool NetSocketWin_bind(_In_ NetSocketWin* self, const NetAddr* addr)
             return false;
     }
 
-    BOOL one = 1;
-    setsockopt(self->sock, SOL_SOCKET, SO_REUSEADDR, (const char*)&one, sizeof(one));
+    // Without SO_REUSEADDR, Windows refuses an address another socket holds. SO_EXCLUSIVEADDRUSE
+    // would too, but also keeps a listener's port from being bound again while its old
+    // connections are in TIME_WAIT.
+    if (!self->exclusiveAddr) {
+        BOOL one = 1;
+        setsockopt(self->sock, SOL_SOCKET, SO_REUSEADDR, (const char*)&one, sizeof(one));
+    }
 
     struct sockaddr_storage so;
     int sosz = 0;

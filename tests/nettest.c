@@ -2566,6 +2566,77 @@ static void tickUntilResolved(NetQueue* q, ResolveRec* r)
 
 // A host name resolves in polled mode, delivered inside netqueueTick() on the calling thread, with
 // the requested port on every address.
+// Binds a socket of the given type to loopback:port, listening if it is a stream socket. Returns
+// the socket, or NULL (released) if the bind or listen was refused.
+static NetSocket* exclusiveBindTry(NetQueue* q, NetSocketType type, uint16 port, bool exclusive)
+{
+    NetSocket* s = netqueueSocket(q, type);
+    if (!s)
+        return NULL;
+    s->exclusiveAddr = exclusive;
+
+    NetAddr ba = loopbackAddr(port);
+    if (!netsocketBind(s, &ba) || (type == NST_Stream && !netsocketListen(s, 0))) {
+        netsocketClose(s);
+        objRelease(&s);
+    }
+    return s;
+}
+
+static void exclusiveBindDrop(NetSocket** s)
+{
+    if (*s)
+        netsocketClose(*s);
+    objRelease(s);
+}
+
+// An exclusive bind fails on an address another socket holds, and an exclusive holder refuses a
+// second bind of either kind; a port that is free again can be bound.
+static int test_nettest_exclusive_addr(void)
+{
+    int ret = 0;
+
+    NetQueueConfig conf;
+    netqueuePresetClient(&conf);
+    NetQueue* q = netqueueCreate(&conf);
+    if (!q)
+        TEST_FAIL(1, _SL("could not create a queue"), stvNone);
+
+    static const NetSocketType types[] = { NST_Datagram, NST_Stream };
+    for (int t = 0; t < 2; t++) {
+        for (int c = 0; c < 3; c++) {
+            // holder exclusive / second exclusive, holder exclusive / second default,
+            // holder default / second exclusive
+            bool holderEx = c < 2, secondEx = c != 1;
+            NetSocket* holder = exclusiveBindTry(q, types[t], 0, holderEx);
+            if (!holder) {
+                TEST_FAILV(ret, 1, _SL("type ${int} case ${int}: the first bind failed"),
+                           stvar(int32, t), stvar(int32, c));
+                continue;
+            }
+            uint16 port       = holder->local.port;
+            NetSocket* second = exclusiveBindTry(q, types[t], port, secondEx);
+            if (second)
+                TEST_FAILV(ret, 1, _SL("type ${int} case ${int}: a second socket bound port ${uint}"),
+                           stvar(int32, t), stvar(int32, c), stvar(uint16, port));
+            exclusiveBindDrop(&second);
+            exclusiveBindDrop(&holder);
+
+            if (types[t] == NST_Datagram) {
+                NetSocket* again = exclusiveBindTry(q, types[t], port, true);
+                if (!again)
+                    TEST_FAILV(ret, 1, _SL("case ${int}: port ${uint} not free after the close"),
+                               stvar(int32, c), stvar(uint16, port));
+                exclusiveBindDrop(&again);
+            }
+        }
+    }
+
+    netqueueShutdown(q, 0);
+    objRelease(&q);
+    return ret;
+}
+
 static int test_nettest_resolve_localhost(void)
 {
     int ret        = 0;
@@ -6520,7 +6591,8 @@ int test_nettest_grp_filterstream(void)
 int test_nettest_grp_general(void)
 {
     TEST_CHAIN(test_nettest_addr, test_nettest_helpers, test_nettest_flow_stream_count,
-               test_nettest_close_handle, test_nettest_pktinfo, test_nettest_sockbuf);
+               test_nettest_close_handle, test_nettest_pktinfo, test_nettest_sockbuf,
+               test_nettest_exclusive_addr);
 }
 
 int test_nettest_grp_filterdgram(void)
@@ -6721,6 +6793,7 @@ testfunc nettest_funcs[] = {
     { "shutdown_stall_io",          test_nettest_shutdown_stall_io          },
     { "shutdown_stall_handler",     test_nettest_shutdown_stall_handler     },
     { "sockbuf",                    test_nettest_sockbuf                    },
+    { "exclusive_addr",             test_nettest_exclusive_addr             },
     { "grp_general",                test_nettest_grp_general                },
     { "grp_filterdgram",            test_nettest_grp_filterdgram            },
     { "select_udp_oversize",        test_nettest_select_udp_oversize        },

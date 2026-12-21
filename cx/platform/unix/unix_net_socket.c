@@ -146,8 +146,10 @@ bool NetSocketPosix_bind(_In_ NetSocketPosix* self, const NetAddr* addr)
             return false;
     }
 
-    int one = 1;
-    setsockopt(self->fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    // A stream socket keeps SO_REUSEADDR even when exclusive: on Unix it only lets a port
+    // still in TIME_WAIT be bound again, and a live listener refuses the bind regardless.
+    int reuse = !(self->exclusiveAddr && self->type == NST_Datagram);
+    setsockopt(self->fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
 
     struct sockaddr_storage so;
     int sosz = 0;
