@@ -170,6 +170,8 @@ class NetFlow
     Mutex filterLock;
 
     uint8 closeReason;        ///< NetCloseReason once the flow is dying
+    /// @brief Counted in the queue's nflows; a stream socket's own flow never is
+    bool counted;
 
     factory create(NetSocket *socket, const NetAddr *peer);
     init();     // needed to init lastActive

@@ -498,6 +498,7 @@ static const testspec tests[] = {
     { "netfilter: Datagram Pool Reference", "nettest", "filter_dgram_poolref" },
 #if defined(_PLATFORM_WIN) || defined(_PLATFORM_UNIX)
     { "net: Composed Helpers", "nettest", "helpers" },
+    { "net: Stream Flows Uncounted", "nettest", "flow_stream_count" },
     { "net: Closed Socket Handle", "nettest", "close_handle" },
     { "net: Per-Datagram IP Information", "nettest", "pktinfo" },
     { "net: OS Buffer Sizes", "nettest", "sockbuf" },

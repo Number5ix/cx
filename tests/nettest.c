@@ -716,6 +716,7 @@ static int test_nettest_flow_reclaim_idle(void)
     return ret;
 }
 
+
 // A packet arriving for a reclaimed flow before its terminal event has been delivered cancels the
 // teardown. An application close is a decision and is not undone the same way.
 static int test_nettest_flow_resurrect(void)
@@ -3263,6 +3264,79 @@ static int test_nettest_helpers(void)
         netsocketClose(csock);
         objRelease(&csock);
     }
+    netsocketClose(lsock);
+    objRelease(&lsock);
+    netqueueShutdown(q, 0);
+    objRelease(&q);
+    return ret;
+}
+// A stream socket's flow is not one of the capped table flows, so a connection coming and going
+// must leave the count alone; otherwise the cap is thrown off for every datagram socket on the
+// queue.
+static int test_nettest_flow_stream_count(void)
+{
+    int ret       = 0;
+    Recorder lrec = { 0 }, crec = { 0 }, drec = { 0 };
+
+    NetQueueConfig conf;
+    netqueuePresetClient(&conf);
+    conf.flags |= NQ_AutoAccept;
+    conf.maxflows = 2;
+    NetQueue* q   = netqueueCreate(&conf);
+    if (!q)
+        TEST_FAIL(1, _SL("assertion failed: !q"), stvNone);
+
+    static const NetHandlers lhandlers = { .accepted = onAccept };
+    NetAddr la                         = loopbackAddr(0);
+    NetSocket* lsock                   = netqueueListen(q, &la, 4, &lhandlers, &lrec);
+    if (!lsock) {
+        netqueueShutdown(q, 0);
+        objRelease(&q);
+        TEST_FAIL(1, _SL("assertion failed: !lsock"), stvNone);
+    }
+    struct sockaddr_in sa;
+    int salen = sizeof(sa);
+    getsockname((SOCKET)lsock->handle, (struct sockaddr*)&sa, &salen);
+
+    static const NetHandlers chandlers = { .connection = onConnect, .flowClosed = onClosed };
+    NetSocket* csock = netqueueConnect(q, _SL("127.0.0.1"), ntohs(sa.sin_port), &chandlers, &crec);
+    tickUntilConn(q, &crec, 50);
+    for (int i = 0; i < 50 && lrec.acceptCount == 0; i++)
+        netqueueTick(q, timeMS(100));
+    if (!csock || crec.connState != NCS_Connected || !lrec.accepted)
+        TEST_FAILV(ret, 1, _SL("no loopback connection"), stvNone);
+
+    // The server end closes; the client end sees the connection go and closes too
+    if (lrec.accepted) {
+        netsocketClose(lrec.accepted);
+        objRelease(&lrec.accepted);
+    }
+    for (int i = 0; i < 50 && crec.closeCount == 0; i++)
+        netqueueTick(q, timeMS(100));
+    if (csock) {
+        netsocketClose(csock);
+        objRelease(&csock);
+    }
+    for (int i = 0; i < 5; i++)
+        netqueueTick(q, timeMS(10));
+
+    if (atomicLoad(uint32, &q->nflows, Relaxed) != 0)
+        TEST_FAILV(ret, 1, _SL("a closed connection left nflows=${uint}"),
+                   stvar(uint32, atomicLoad(uint32, &q->nflows, Relaxed)));
+
+    // And a datagram peer is admitted under the cap
+    static const NetHandlers dhandlers = { .flowOpen = onFlowOpen, .flowRefused = onFlowRefused };
+    NetSocket* ds                      = makeSocket(q, NST_Datagram);
+    netsocketSetHandlers(ds, &dhandlers, &drec);
+    NetAddr p1 = peerAddr(1, 5000);
+    inject(q, ds, &p1, 1);
+    netqueueTick(q, 0);
+    if (drec.refusedCount != 0 || drec.openCount != 1)
+        TEST_FAILV(ret, 1, _SL("datagram peer: refused=${uint} open=${uint}"), stvar(uint32, drec.refusedCount),
+                   stvar(uint32, drec.openCount));
+
+    netsocketClose(ds);
+    objRelease(&ds);
     netsocketClose(lsock);
     objRelease(&lsock);
     netqueueShutdown(q, 0);
@@ -6445,8 +6519,8 @@ int test_nettest_grp_filterstream(void)
 
 int test_nettest_grp_general(void)
 {
-    TEST_CHAIN(test_nettest_addr, test_nettest_helpers, test_nettest_close_handle,
-               test_nettest_pktinfo, test_nettest_sockbuf);
+    TEST_CHAIN(test_nettest_addr, test_nettest_helpers, test_nettest_flow_stream_count,
+               test_nettest_close_handle, test_nettest_pktinfo, test_nettest_sockbuf);
 }
 
 int test_nettest_grp_filterdgram(void)
@@ -6624,6 +6698,7 @@ testfunc nettest_funcs[] = {
     { "grp_filterstream",           test_nettest_grp_filterstream           },
 #if defined(_PLATFORM_WIN) || defined(_PLATFORM_UNIX) || defined(_PLATFORM_WASM)
     { "helpers",                    test_nettest_helpers                    },
+    { "flow_stream_count",          test_nettest_flow_stream_count          },
     { "close_handle",               test_nettest_close_handle               },
     { "filter_dgram_send",         test_nettest_filter_dgram_send          },
     { "select_udp",                 test_nettest_select_udp                 },

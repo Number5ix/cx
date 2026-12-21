@@ -334,6 +334,11 @@ void NetSocket__dropFlow(_In_ NetSocket* self, _Inout_ NetFlow* flow)
         objRelease(&dead);
     }
 
+    // A flow's terminal event is delivered once, so this runs once per flow
+    if (!flow->counted)
+        return;
+    flow->counted = false;
+
     NetQueue* q = objAcquireFromWeak(NetQueue, self->queue);
     if (q) {
         atomicFetchSub(uint32, &q->nflows, 1, AcqRel);
@@ -415,6 +420,10 @@ _Ret_maybenull_ NetFlow* NetQueue__admitFlowObj(_In_ NetQueue* self, _Inout_ Net
     // place for it.
     netflow_buildFilters(flow, sock);
 
+    // Counted before it becomes reachable, so its terminal event can never find it uncounted
+    flow->counted = true;
+    atomicFetchAdd(uint32, &self->nflows, 1, AcqRel);
+
     if (sock->type == NST_Datagram || sock->type == NST_Quic) {
         bool inserted = false;
         withWriteLock (&sock->flowLock) {
@@ -438,6 +447,7 @@ _Ret_maybenull_ NetFlow* NetQueue__admitFlowObj(_In_ NetQueue* self, _Inout_ Net
             } else {
                 // Lost a race to another ingest thread; take theirs instead of ours.
                 NetFlow* cur = (NetFlow*)hteVal(sock->flows, object, e);
+                atomicFetchSub(uint32, &self->nflows, 1, AcqRel);
                 objRelease(&flow);
                 flow = cur ? objAcquire(cur) : NULL;
             }
@@ -449,8 +459,6 @@ _Ret_maybenull_ NetFlow* NetQueue__admitFlowObj(_In_ NetQueue* self, _Inout_ Net
         objRelease(&sock->flow);
         sock->flow = objAcquire(flow);
     }
-
-    atomicFetchAdd(uint32, &self->nflows, 1, AcqRel);
 
     // Announce the new flow before the caller can push anything else: NET_FlowOpen is the
     // session-setup hook, so it must land in the inbox ahead of the first data packet. Only the
