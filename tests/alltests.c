@@ -378,6 +378,7 @@ static const testspec tests[] = {
     { "vfs: Search from listings", "vfstest", "list_search" },
     { "vfs: Listing change events", "vfstest", "list_events" },
     { "vfs: Stopped listing watch", "vfstest", "list_stopped" },
+    { "vfs: Expiring listings", "vfstest", "list_expire" },
     { "vfs: Listing write-through", "vfstest", "list_writethrough" },
     { "vfs: vfsInvalidate", "vfstest", "list_invalidate" },
     { "vfs: Destroy with listings", "vfstest", "list_destroy" },

@@ -1799,6 +1799,56 @@ static int test_vfs_list_stopped(void)
     return ret;
 }
 
+// A VFS_CacheListings mount whose watch cannot start keeps its listings until they are older
+// than the listing age.
+static int test_vfs_list_expire(void)
+{
+    int ret           = 0;
+    VFS* vfs          = vfsCreate(VFS_CaseSensitive);
+    VFSTestProv* prov = sampleProvider(VFS_CaseSensitive, _S"1");
+    prov->failmask    = VFSTP_FailWatch;
+
+    vfsSetListingAge(vfs, timeS(60));
+    vfsMountProvider(vfs, prov, _S"/", VFS_CacheListings);
+
+    VFSDir* rdir = vfs->root;
+    if (saSize(rdir->mounts) != 1 || !atomicLoad(bool, &rdir->mounts.a[0]->listable, Acquire)) {
+        TEST_FAILV(ret, 1, _SL("a mount whose watch failed is not listable"), stvNone);
+        goto out;
+    }
+
+    checkStat(&ret, vfs, _S"/sub/b.txt", FS_File);
+    int32 before = provCalls(prov);
+    checkStat(&ret, vfs, _S"/sub/new.txt", FS_Nonexistent);
+    checkNoCalls(&ret, prov, before, _S"an unwatched mount's listing within its age");
+
+    // nothing reports this one, so the listing still says it is not there
+    vfstestprovAddFile(prov, _S"sub/new.txt", _S"new");
+    checkStat(&ret, vfs, _S"/sub/new.txt", FS_Nonexistent);
+
+    vfsInvalidate(vfs, _S"/sub", false);
+    checkStat(&ret, vfs, _S"/sub/new.txt", FS_File);
+
+    // once the listing is older than the age, the directory is listed again
+    vfstestprovAddFile(prov, _S"sub/late.txt", _S"late");
+    checkStat(&ret, vfs, _S"/sub/late.txt", FS_Nonexistent);
+    vfsSetListingAge(vfs, timeMS(1));
+    osSleep(timeMS(5));
+    checkStat(&ret, vfs, _S"/sub/late.txt", FS_File);
+
+    // and the new listing answers on its own again
+    vfsSetListingAge(vfs, timeS(60));
+    before = provCalls(prov);
+    checkStat(&ret, vfs, _S"/sub/none.txt", FS_Nonexistent);
+    checkStat(&ret, vfs, _S"/sub/late.txt", FS_File);
+    checkNoCalls(&ret, prov, before, _S"a listing made again after it expired");
+
+out:
+    objRelease(&prov);
+    vfsDestroy(&vfs);
+    return ret;
+}
+
 // Changes made through the VFS show up at once, with no watch event needed.
 static int test_vfs_list_writethrough(void)
 {
@@ -2080,6 +2130,7 @@ int test_vfs_grp_listings(void)
 {
     TEST_CHAIN(test_vfs_list_immutable, test_vfs_list_mixed, test_vfs_list_caseinsens,
                test_vfs_list_empty, test_vfs_list_missingdir, test_vfs_list_search, test_vfs_list_events, test_vfs_list_stopped,
+               test_vfs_list_expire,
                test_vfs_list_writethrough, test_vfs_list_invalidate, test_vfs_list_destroy,
                test_vfs_list_evict,
                test_vfs_list_nocache, test_vfs_list_stress);
@@ -2129,6 +2180,7 @@ testfunc vfstest_funcs[] = {
     { "list_search",    test_vfs_list_search    },
     { "list_events",    test_vfs_list_events    },
     { "list_stopped",   test_vfs_list_stopped   },
+    { "list_expire",    test_vfs_list_expire    },
     { "list_writethrough", test_vfs_list_writethrough },
     { "list_invalidate", test_vfs_list_invalidate },
     { "list_destroy",   test_vfs_list_destroy   },

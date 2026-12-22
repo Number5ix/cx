@@ -3,6 +3,7 @@
 #include "fs_private.h"
 #include "cx/container.h"
 #include "cx/string.h"
+#include "cx/time/clock.h"
 #include "vfs.h"
 
 typedef struct VFSDirEnt {
@@ -97,6 +98,7 @@ typedef struct VFSListing {
     VFSMount* mount;   // holds a reference
     string relpath;    // the directory's real path in that provider
     hashtable ents;    // string name -> VFSListEnt, by the VFS's case rules
+    int64 born;        // time that the listing entry was created
     bool exists;       // false if the provider has no such directory; ents is empty then
 } VFSListing;
 saDeclare(VFSListing);
@@ -220,7 +222,14 @@ _meta_inline bool _vfsMountListable(_In_ VFSMount* m)
     return !(m->flags & VFS_NoCache) && atomicLoad(bool, &m->listable, Acquire);
 }
 
-// The listing dir has for mount m, if any. VFS locks must be held.
+// Whether listing l can be used: one from a mount that expires its listings is good until it is
+// older than the VFS's listing age.
+_meta_inline bool _vfsListingFresh(_In_ VFS* vfs, _In_ VFSListing* l)
+{
+    return !l->mount->expires || clockTimer() - l->born <= vfs->dcache.listage;
+}
+
+// The listing dir has for mount m, if any and still fresh. VFS locks must be held.
 _Ret_maybenull_ VFSListing* _vfsListingFor(_In_ VFSDir* dir, _In_ VFSMount* m);
 
 // Lists relpath in m's provider into out. A directory the provider does not have gives an empty

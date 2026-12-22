@@ -92,6 +92,7 @@ void _vfsListingInit(VFSListing* l, VFS* vfs, VFSMount* m, strref relpath)
 {
     memset(l, 0, sizeof(VFSListing));
     l->mount = objAcquire(m);
+    l->born  = clockTimer();
     strDup(&l->relpath, relpath);
     if (vfs->flags & VFS_CaseSensitive)
         htInit(&l->ents, string, VFSListEnt, 16, HT_Grow(MaxSpeed));

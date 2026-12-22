@@ -39,13 +39,17 @@
 ///   - it was mounted with VFS_CacheListings, or the VFS was created with it, and its provider
 ///     can be watched for changes. The VFS watches it to keep the listings current.
 ///
+/// A VFS_CacheListings layer whose watch cannot be started keeps its listings for a short time
+/// instead (see vfsSetListingAge()). So does a directory on disk on Linux and FreeBSD, which is
+/// never watched for this: there a watch takes one entry per directory in a limited OS table.
+///
 /// VFS_NoCache turns both kinds of caching off.
 ///
 /// Changes made through the VFS are seen at once. A change made some other way to a
 /// VFS_CacheListings layer, such as directly on disk, is seen once the watch reports it, which
-/// usually takes a few milliseconds; until then the VFS may still show the old state. Call
-/// vfsInvalidate() to have it seen right away, or for a change to a provider that cannot be
-/// watched.
+/// usually takes a few milliseconds, or once the listing is older than the listing age on a
+/// layer that is not watched. Until then the VFS may still show the old state. Call
+/// vfsInvalidate() to have it seen right away.
 ///
 /// Listings take memory for every entry in every listed directory. vfsSetCacheLimits() bounds
 /// how much is kept by dropping directories that have not been used recently.
@@ -243,6 +247,24 @@ bool vfsSetCurDir(_Inout_ VFS* vfs, _In_opt_ strref cur);
 ///   vfsSetCacheLimits(vfs, 1024, timeS(60));
 /// @endcode
 void vfsSetCacheLimits(_Inout_ VFS* vfs, uint32 maxdirs, int64 ttl);
+
+/// Default time a listing from a layer that is not watched is used, in microseconds
+#define VFS_LISTING_AGE timeS(1)
+
+/// Sets how long a directory listing from a layer that is not watched is used
+///
+/// Past this age the directory is listed again the next time it is needed, so a change made
+/// outside the VFS shows up within that time.
+///
+/// @param vfs VFS instance
+/// @param age How long a listing is used, in microseconds (0 for the default)
+///
+/// Example:
+/// @code
+///   // files that other programs change often
+///   vfsSetListingAge(vfs, timeMS(100));
+/// @endcode
+void vfsSetListingAge(_Inout_ VFS* vfs, int64 age);
 
 /// Drops cached directories that have not been used recently
 ///

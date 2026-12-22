@@ -191,6 +191,16 @@ void _vfsMountArmCache(VFS* vfs, VFSMount* m)
     if (!(m->flags & VFS_CacheListings) || !wif || objDynCast(VFSVFS, m->provider))
         return;
 
+#if !FSWATCH_NATIVE_RECURSIVE
+    // Watching a tree here takes one OS watch per directory, a per-user limit that a few
+    // processes over a large tree use up.
+    if (objDynCast(VFSFS, m->provider)) {
+        m->expires = true;
+        atomicStore(bool, &m->listable, true, Release);
+        return;
+    }
+#endif
+
     Weak(VFS)* vref      = objGetWeak(VFS, vfs);
     Weak(VFSMount)* mref = objGetWeak(VFSMount, m);
     closure cls          = closureCreateAs(FSWatchCB,
@@ -200,18 +210,16 @@ void _vfsMountArmCache(VFS* vfs, VFSMount* m)
     objDestroyWeak(&vref);
     objDestroyWeak(&mref);
 
-    // Without a watch there is nothing to keep listings current, so the mount just goes
-    // uncached.
+    // Without a watch, listings are only trusted for a while
     FSWatch* w = wif->createWatch(m->provider, cls);
-    if (!w)
-        return;
-    if (!fsWatchAdd(w, NULL, FSW_Subtree | FSW_Everything)) {
+    if (w && !fsWatchAdd(w, NULL, FSW_Subtree | FSW_Everything)) {
         _fsWatchStop(w);
         objRelease(&w);
-        return;
     }
-
-    m->cachewatch = w;
+    if (w)
+        m->cachewatch = w;
+    else
+        m->expires = true;
     atomicStore(bool, &m->listable, true, Release);
 }
 
@@ -531,6 +539,12 @@ void vfsSetCacheLimits(VFS* vfs, uint32 maxdirs, int64 ttl)
     vfs->dcache.ttl     = ttl ? ttl : VFS_CACHE_TTL;
 }
 
+_Use_decl_annotations_
+void vfsSetListingAge(VFS* vfs, int64 age)
+{
+    vfs->dcache.listage = age ? age : VFS_LISTING_AGE;
+}
+
 // Don't sweep the whole tree on every lookup once it is over the limit; a tree that stays over
 // it would otherwise pay for a full walk per operation.
 #define VFS_PRUNE_INTERVAL timeS(1)
@@ -630,7 +644,7 @@ VFSListing* _vfsListingFor(VFSDir* dir, VFSMount* m)
 {
     for (int32 i = 0, n = saSize(dir->listings); i < n; i++) {
         if (dir->listings.a[i].mount == m)
-            return &dir->listings.a[i];
+            return _vfsListingFresh(dir->vfs, &dir->listings.a[i]) ? &dir->listings.a[i] : NULL;
     }
     return NULL;
 }
@@ -673,8 +687,23 @@ void _vfsStoreListings(VFS* vfs, sa_VFSPendList* lists)
             continue;
 
         VFSDir* d = _vfsGetDir(vfs, pl->dirpath, false, true, true);
-        if (!d || _vfsListingFor(d, pl->l.mount))
+        if (!d)
             continue;
+
+        // one that has gone stale is replaced in place, which keeps the order
+        int32 old = -1;
+        for (int32 j = 0, nl = saSize(d->listings); j < nl && old < 0; j++) {
+            if (d->listings.a[j].mount == pl->l.mount)
+                old = j;
+        }
+        if (old >= 0) {
+            if (!_vfsListingFresh(vfs, &d->listings.a[old])) {
+                _vfsListingDestroy(&d->listings.a[old]);
+                d->listings.a[old] = pl->l;
+                memset(&pl->l, 0, sizeof(VFSListing));
+            }
+            continue;
+        }
 
         // keep them in the order lookups visit the layers, for listingsLookup
         int32 i = saPushC(&d->listings, VFSListing, &pl->l);
@@ -1084,8 +1113,11 @@ static VFSMount* listingsLookup(_In_ VFSDir* pdir, _In_ strref fname, _Inout_opt
 
             VFSListing* l = NULL;
             while (li < ln && pdir->listings.a[li].mount->rank > m->rank) li++;
-            if (li < ln && pdir->listings.a[li].mount == m)
+            if (li < ln && pdir->listings.a[li].mount == m) {
                 l = &pdir->listings.a[li++];
+                if (!_vfsListingFresh(pdir->vfs, l))
+                    l = NULL;
+            }
             if (!l && !listingsLackDir(pdir, d, m))
                 return NULL;
 

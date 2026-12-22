@@ -19,6 +19,7 @@ _objfactory_guaranteed VFS* VFS_create(uint32 flags)
     ret->flags        = flags;
     ret->dcache.maxdirs = VFS_CACHE_MAXDIRS;
     ret->dcache.ttl     = VFS_CACHE_TTL;
+    ret->dcache.listage = VFS_LISTING_AGE;
     objInstInit(ret);
     return ret;
 }
