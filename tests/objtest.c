@@ -214,6 +214,14 @@ static int test_obj_array()
 
     cls5->data = 42;
 
+    // freed by the generated destructor
+    sa_int32 row;
+    saInit(&row, int32, 1);
+    saPush(&row, int32, 7);
+    saPushC(&cls5->rows, sarray, &row);
+    if (saSize(cls5->rows) != 1 || saSize(cls5->rows.a[0]) != 1)
+        TEST_FAIL(1, _SL("assertion failed: saSize(cls5->rows) != 1 || saSize(cls5->rows.a[0]) != 1"), stvNone);
+
     sa_TestCls5 arr;
     // test using strong type alias
     saInit(&arr, TestCls5, 10);

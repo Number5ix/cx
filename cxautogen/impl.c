@@ -1255,7 +1255,8 @@ void collectNestedSArrayDecls(TypeNode* node, bool included)
     if (!node || !strEq(node->name, _S"sarray") || saSize(node->params) < 1)
         return;
     TypeNode* inner = unwrapNode(node->params.a[0]);
-    if (!inner || !strEq(inner->name, _S"sarray"))
+    // sarray.h already declares sa_sarray, for elements that don't say what they hold
+    if (!inner || !strEq(inner->name, _S"sarray") || saSize(inner->params) < 1)
         return;
     collectNestedSArrayDecls(inner, included);
     string tname = 0;

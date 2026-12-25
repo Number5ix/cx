@@ -41,6 +41,7 @@ class TestCls4b extends TestCls4a {
 }
 
 class TestCls5 extends TestCls1 implements Sortable {
+    sarray[sarray] rows;    // elements that don't say what they hold
     factory create();
 }
 

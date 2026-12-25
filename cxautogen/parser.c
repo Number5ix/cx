@@ -795,13 +795,33 @@ static TypeNode* parseMemberType(sa_string* tokstack, int* idx)
     return node;
 }
 
+// Rejects parameter lists that the generated code would silently mishandle.
+static bool checkMemberType(TypeNode* node)
+{
+    int nparams = saSize(node->params);
+    if (strEq(node->name, _S"hashtable") && nparams != 0 && nparams != 2) {
+        fprintf(stderr, "hashtable takes a key type and a value type, got %d type(s)\n", nparams);
+        return false;
+    }
+    for (int i = 0; i < nparams; i++) {
+        if (!checkMemberType(node->params.a[i]))
+            return false;
+    }
+    return true;
+}
+
 // Common type-processing block used by both class and struct member parsing.
 // Parses the type expression from ps->tokstack starting at idx=0, sets nmem->vartype
-// and nmem->typenode, and returns the index of the first non-type token.
+// and nmem->typenode, and returns the index of the first non-type token, or -1 if the type
+// is invalid.
 static int parseMemberTypeToMember(ParseState* ps, Member* nmem)
 {
     int typeIdx = 0;
     TypeNode* typenode = parseMemberType(&ps->tokstack, &typeIdx);
+    if (typenode && !checkMemberType(typenode)) {
+        objRelease(&typenode);
+        return -1;
+    }
     if (typenode && saSize(typenode->params) > 0) {
         if (strEq(typenode->name, _S"hashtable")) {
             strDup(&nmem->vartype, typenode->name);
@@ -877,6 +897,10 @@ bool parseClass(ParseState* ps, string* tok)
             saInit(&ps->docs, string, 4);
 
             int typeIdx = parseMemberTypeToMember(ps, nmem);
+            if (typeIdx < 0) {
+                objRelease(&nmem);
+                return false;
+            }
             for (int32 i = typeIdx; i < saSize(ps->tokstack); i++) {
                 if (!nmem->name && onlyspecial(ps->tokstack.a[i])) {
                     strAppend(&nmem->predecr, ps->tokstack.a[i]);
@@ -1093,6 +1117,10 @@ bool parseStruct(ParseState* ps, string* tok)
             saInit(&ps->docs, string, 4);
 
             int typeIdx = parseMemberTypeToMember(ps, nmem);
+            if (typeIdx < 0) {
+                objRelease(&nmem);
+                return false;
+            }
             for (int32 i = typeIdx; i < saSize(ps->tokstack); i++) {
                 if (!nmem->name && onlyspecial(ps->tokstack.a[i])) {
                     strAppend(&nmem->predecr, ps->tokstack.a[i]);

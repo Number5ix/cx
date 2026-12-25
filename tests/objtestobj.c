@@ -617,6 +617,21 @@ int32 PropSquare_sides(_In_ PropSquare* self)
     return 4;
 }
 
+_objinit_guaranteed bool TestCls5_init(_In_ TestCls5* self)
+{
+    // Autogen begins -----
+    saInit(&self->rows, sarray, 1);
+    return true;
+    // Autogen ends -------
+}
+
+void TestCls5_destroy(_In_ TestCls5* self)
+{
+    // Autogen begins -----
+    saDestroy(&self->rows);
+    // Autogen ends -------
+}
+
 // Autogen begins -----
 // clang-format off
 #include "objtestobj.auto.inc"
