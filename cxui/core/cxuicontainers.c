@@ -363,6 +363,12 @@ void CxUiScrollBox_arrange(_In_ CxUiScrollBox* self)
     parent_arrange();
     w->_lrect        = r;
     self->_contentPx = (CxUiSize){ cxuiPx(self, cw), cxuiPx(self, ch) };
+    // Content that fills the view has its size exactly: the view's edges are rounded each on its own,
+    // which can make it a pixel more or less than the same size rounded at once.
+    if (cw == r.w / CXUI_FIX)
+        self->_contentPx.w = w->_bounds.w;
+    if (ch == r.h / CXUI_FIX)
+        self->_contentPx.h = w->_bounds.h;
     if (w->peer && _cxui.backend->panelSetContent)
         _cxui.backend->panelSetContent(w->peer, self->_contentPx);
 }

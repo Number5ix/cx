@@ -8624,9 +8624,49 @@ static int test_cxui_grp_sliders(void)
     TEST_CHAIN(test_cxui_sliderbasic, test_cxui_progressbasic);
 }
 
+// Content that fits is never larger than the view, wherever the view's edges are rounded to, so
+// it gets no scroll bar.
+UI_TEST(scrollfit)
+{
+    static const float32 scales[] = { 1.0f, 1.25f, 1.5f, 1.75f, 2.25f };
+    for (int i = 0; i < 5; i++) {
+        cxuiTestSetSystemScale(scales[i]);
+        for (int32 n = 0; n < 16; n++) {
+            CxUiBox* col  = cxuiBoxCreateV();
+            CxUiBox* head = put(col, cxuiBoxCreateV());
+            cxuiWidgetSetNaturalSize(head, cxuiLen(0), cxuiLen(1 + n / 4));
+            CxUiScrollBox* sb =
+                put(col, cxuiScrollBoxCreate(&(CxUiScrollBoxDesc){ .orient = CXUI_ORIENT_V,
+                                                                   .scroll = CXUI_EXPAND_Both,
+                                                                   .view   = { 101 + n % 4, 51 + n % 4 } }));
+            CxUiCanvas* cv = put(sb, cxuiCanvasCreate(NULL));
+            cxuiWidgetSetExpand(cv, CXUI_EXPAND_Both);
+            cxuiWidgetSetNaturalSize(cv, cxuiLen(30), cxuiLen(30));
+            cxuiWidgetSetExpand(sb, CXUI_EXPAND_Stop);
+            CxUiWindow* w = cxuiWindowCreate(&(CxUiWindowDesc){ .size = { 300, 200 } });
+            cxuiContainerAppend(w, col);
+            objRelease(&col);
+            cxuiWindowShow(w, CXUI_SHOW_Normal);
+            settle(w);
+            CxUiRect b;
+            CxUiTestPanelInfo pi;
+            cxuiTestBounds(CxUiWidget(sb), &b);
+            cxuiTestPanelInfo(CxUiWidget(sb), &pi);
+            if (pi.content.w != b.w || pi.content.h != b.h)
+                TEST_FAIL(1, _SL("at ${float}, ${int}: content ${int}x${int} in a view of ${int}x${int}"),
+                          stvar(float32, scales[i]), stvar(int32, n), stvar(int32, pi.content.w),
+                          stvar(int32, pi.content.h), stvar(int32, b.w), stvar(int32, b.h));
+            cxuiDestroy(w);
+            objRelease(&w);
+        }
+    }
+    cxuiTestSetSystemScale(1.0f);
+    return 0;
+}
+
 static int test_cxui_grp_frames(void)
 {
-    TEST_CHAIN(test_cxui_scrollbox, test_cxui_backgrounds, test_cxui_frametitle, test_cxui_linkbasic, test_cxui_tips);
+    TEST_CHAIN(test_cxui_scrollbox, test_cxui_scrollfit, test_cxui_backgrounds, test_cxui_frametitle, test_cxui_linkbasic, test_cxui_tips);
 }
 
 static int test_cxui_grp_input(void)
@@ -12075,6 +12115,7 @@ testfunc cxuitest_funcs[] = {
     { "menuchange", test_cxui_menuchange },
     { "grp_menus", test_cxui_grp_menus },
     { "scrollbox", test_cxui_scrollbox },
+    { "scrollfit", test_cxui_scrollfit },
     { "backgrounds", test_cxui_backgrounds },
     { "frametitle", test_cxui_frametitle },
     { "linkbasic", test_cxui_linkbasic },
