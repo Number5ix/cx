@@ -484,6 +484,9 @@ static void walk(CxUiWidget* w, CxUiPeer* host, bool visible, bool active, bool 
             cxuiWidgetRestyle(w);
             setPeerShown(w->peer, shown);
         }
+    } else if (visible && (active || eager)) {
+        // Shown in the middle of the pass, by a resize handler: it has a place after the next one.
+        needWalk(w);
     }
 
     CxUiPeer* inner = isHost(w->peer) ? w->peer : host;

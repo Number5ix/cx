@@ -4722,11 +4722,47 @@ UI_TEST(layoutwindow)
     return 0;
 }
 
+static CxUiResult showWhenSmall(stvlist* cvars, CxUiResizeEvent* ev)
+{
+    cxuiWidgetSetVisible((CxUiWidget*)stvlNextPtr(cvars), ev->size.h < 100);
+    return CXUI_Default;
+}
+
+// A widget that a resize handler shows, in the middle of a pass, is realized along with it.
+UI_TEST(layoutshowresize)
+{
+    CxUiBox* row     = cxuiBoxCreateH();
+    CxUiCanvas* cv   = put(row, cxuiCanvasCreate(NULL));
+    CxUiCanvas* side = put(row, cxuiCanvasCreate(NULL));
+    cxuiWidgetSetExpand(cv, CXUI_EXPAND_Both);
+    cxuiWidgetSetExpand(side, CXUI_EXPAND_V);
+    cxuiWidgetSetNaturalSize(side, cxuiLen(20), cxuiLen(0));
+    cxuiWidgetSetVisible(side, false);
+    cxuiOnResize(cv, showWhenSmall, stvar(ptr, side));
+    CxUiWindow* w = cxuiWindowCreate(&(CxUiWindowDesc){ .size = { 300, 200 } });
+    cxuiContainerAppend(w, row);
+    objRelease(&row);
+    cxuiWindowShow(w, CXUI_SHOW_Normal);
+    cxuiFlush();
+    bool early = CxUiWidget(side)->peer != NULL;
+
+    cxuiWindowSetSize(w, 300, 80);
+    cxuiFlush();
+    CxUiRect b;
+    cxuiTestBounds(CxUiWidget(side), &b);
+    if (early || !CxUiWidget(side)->peer || !rectIs(b, 280, 0, 20, 80))
+        TEST_FAIL(1, _SL("realized before ${int} and after ${int}, at ${int},${int} ${int}x${int}"), stvar(int32, early),
+                  stvar(int32, CxUiWidget(side)->peer != NULL), RECT_ARGS(b));
+    cxuiDestroy(w);
+    objRelease(&w);
+    return 0;
+}
+
 static int test_cxui_grp_layout(void)
 {
     TEST_CHAIN(test_cxui_layoutbox, test_cxui_layoutexpand, test_cxui_layoutsnap, test_cxui_layoutnormalize, test_cxui_layouthidden,
                test_cxui_layoutchars, test_cxui_layoutcoalesce, test_cxui_layoutflush, test_cxui_layoutenabled, test_cxui_layoutrealize,
-               test_cxui_layoutwindow);
+               test_cxui_layoutwindow, test_cxui_layoutshowresize);
 }
 
 // ---- palettes, themes and fonts ----
@@ -11958,6 +11994,7 @@ testfunc cxuitest_funcs[] = {
     { "layoutenabled", test_cxui_layoutenabled },
     { "layoutrealize", test_cxui_layoutrealize },
     { "layoutwindow", test_cxui_layoutwindow },
+    { "layoutshowresize", test_cxui_layoutshowresize },
     { "grp_layout", test_cxui_grp_layout },
     { "palettebasic", test_cxui_palettebasic },
     { "paletteinherit", test_cxui_paletteinherit },
