@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <cx/math.h>
+#include <cx/math/lcg.h>
 #include <cx/string.h>
 
 #define TEST_FILE mathtest
@@ -246,8 +247,128 @@ static int test_math_floatcmp()
     return 0;
 }
 
+// Reference (a * b) % m for a product that overflows 32 bits, built from 32-bit adds and
+// shifts only, so it can also be used on compilers with no 128-bit integer type.
+static uint32 refModMul(uint32 a, uint32 b, uint32 m)
+{
+    uint64 r = 0;
+
+    a %= m;
+    while (b) {
+        if (b & 1) {
+            r += a;
+            if (r >= m)
+                r -= m;
+        }
+        a <<= 1;
+        if (a >= m)
+            a -= m;
+        b >>= 1;
+    }
+
+    return (uint32)r;
+}
+
+// Brent's cycle detection driven by the generator itself. Returns the length of the cycle the
+// sequence falls into, or 0 if it did not repeat within maxsteps calls.
+static uint64 lcgCycleLen(uint32 seed, uint64 maxsteps)
+{
+    uint64 power = 1, lam = 1, steps = 0;
+    uint32 tortoise = seed, hare = seed;
+
+    hare = (uint32)lcgRandom(&hare);
+    while (tortoise != hare) {
+        if (++steps > maxsteps)
+            return 0;
+        if (power == lam) {
+            tortoise = hare;
+            power <<= 1;
+            lam = 0;
+        }
+        hare = (uint32)lcgRandom(&hare);
+        lam++;
+    }
+
+    return lam;
+}
+
+static int test_math_lcg()
+{
+    const uint32 m = (uint32)LCG_MAX + 1;
+    uint32 before, after;
+    int32 val;
+
+    // The documented recurrence is state = (state * 1103515245 + 12345) mod (2^31 - 1), with
+    // the multiply taken in full. Check it against modular arithmetic done a different way: an
+    // implementation that truncates the product to 32 bits before reducing still looks
+    // plausible line-for-line, but produces an entirely different sequence.
+    after = 0xFFFFFFFF;
+    for (int i = 0; i < 1000; i++) {
+        before = after;
+        val = lcgRandom(&after);
+
+        uint32 want = refModMul(1103515245u, before, m);
+        want += 12345;
+        if (want >= m)
+            want -= m;
+
+        if ((uint32)val != want || after != want)
+            TEST_FAIL(1, _SL("lcgRandom(${uint}) = ${uint}, want ${uint} (state ${uint})"),
+                      stvar(uint32, before), stvar(uint32, (uint32)val), stvar(uint32, want),
+                      stvar(uint32, after));
+    }
+
+    // Results stay in the documented range even from a seed above it.
+    after = 0xFFFFFFFF;
+    for (int i = 0; i < 10000; i++) {
+        val = lcgRandom(&after);
+        if (val < 0 || (uint32)val > (uint32)LCG_MAX)
+            TEST_FAIL(1, _SL("lcgRandom returned ${uint}, outside [0..${uint}]"),
+                      stvar(uint32, (uint32)val), stvar(uint32, (uint32)LCG_MAX));
+    }
+
+    // The documented period is 2147483646 values. A sequence that truncates the product falls
+    // into a cycle of a few thousand after a few tens of thousands of steps, so a window far
+    // shorter than the full period is enough to catch it and cheap enough to run every time.
+    uint64 cyc = lcgCycleLen(0, 20000000);
+    if (cyc != 0)
+        TEST_FAIL(1, _SL("lcgRandom repeated within 20000000 steps (cycle length ${uint})"),
+                  stvar(uint64, cyc));
+
+    // 1934915413 is the fixed point of the recurrence. Pin it: it is the one seed that does not
+    // get the full period, the docs say so, and a silent change to the constants would move it.
+    after = 1934915413;
+    val = lcgRandom(&after);
+    if (val != 1934915413 || after != 1934915413)
+        TEST_FAIL(1, _SL("lcgRandom fixed point moved: ${uint} -> ${uint}"),
+                  stvar(uint32, 1934915413u), stvar(uint32, after));
+
+    // The low byte is the usual weak spot of a power-of-two LCG and the quickest way to tell the
+    // two apart. 2^20 outputs across 256 buckets is df = 255, which lands near 255 for a working
+    // generator; one that truncates the product lands orders of magnitude higher.
+    uint64 hist[256] = { 0 };
+    after = 1;
+    for (int i = 0; i < 1048576; i++) {
+        lcgRandom(&after);
+        hist[after & 0xff]++;
+    }
+
+    float64 chi2 = 0.0;
+    for (int i = 0; i < 256; i++) {
+        float64 d = (float64)hist[i] - 4096.0;
+        chi2 += d * d / 4096.0;
+    }
+
+    if (chi2 > 1000.0)
+        TEST_FAIL(1, _SL("lcgRandom low byte chi-square ${float} (df=255, want < 1000)"),
+                  stvar(float64, chi2));
+
+    return 0;
+}
+
 testfunc mathtest_funcs[] = {
     { "pcgint", test_math_pcgint },
+    { "lcg", test_math_lcg },
     { "pcgfloat", test_math_pcgfloat },
     { "pcgerror", test_math_pcgerror },
     { "floatcmp", test_math_floatcmp },

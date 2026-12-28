@@ -308,6 +308,7 @@ static const testspec tests[] = {
     { "json: Pull Parse", "jsontest", "pullparse" },
     { "json: Pull Early Stop", "jsontest", "pullearlystop" },
     { "math: PCG Random Integer", "mathtest", "pcgint" },
+    { "math: LCG", "mathtest", "lcg" },
     { "math: PCG Random Float", "mathtest", "pcgfloat" },
     { "math: PCG Error Condition", "mathtest", "pcgerror" },
     { "math: FP Comparison", "mathtest", "floatcmp" },
